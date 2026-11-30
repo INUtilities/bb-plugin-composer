@@ -1,0 +1,38 @@
+name: Composer 검사
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: 검사 (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - if: runner.os == 'Windows'
+        run: git config --global core.autocrlf true
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test -- --maxWorkers=1 --testTimeout=45000 --hookTimeout=45000
+      - if: runner.os == 'Linux'
+        run: npm exec --yes --package=bb-app@0.50.1 -- bb plugin build .
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $files = git ls-files --eol -- composer/src/editor/prompt-editor-serialization.ts composer/src/editor/prompt-editor-serialization.test.ts
+          $files
+          if (($files | Select-String 'w/lf').Count -ne 2) {
+            throw '직렬화 파일의 줄바꿈이 LF가 아닙니다.'
+          }
