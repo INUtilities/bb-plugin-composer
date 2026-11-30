@@ -9,6 +9,7 @@ import {
   promptEditorContentFromValue,
   promptEditorCopiedSlice,
   promptEditorInlineContentFromValue,
+  promptEditorSerializationFromDoc,
   promptEditorValueFromDoc,
   type PromptEditorValue,
 } from "./prompt-editor-serialization";
@@ -199,6 +200,32 @@ describe("promptEditorCopiedSlice", () => {
 });
 
 describe("prompt editor serialization", () => {
+  // Check text and editor positions across a shorter blank-line prefix.
+  it("maps quote text and mentions after a blank quote line", () => {
+    const prefix = "> 앞😀\n>\n> ";
+    const text = prefix + "@thread 끝";
+    const mention: ComposerMention = {
+      from: prefix.length,
+      to: prefix.length + "@thread".length,
+      kind: "thread",
+      threadId: "thr_123",
+      label: "@thread",
+    };
+    const doc = Node.fromJSON(
+      schema,
+      promptEditorContentFromValue({ text, mentions: [mention] }),
+    );
+
+    const value = promptEditorSerializationFromDoc(doc);
+    expect(value.text).toBe(text);
+    expect(value.mentions).toEqual([mention]);
+    expect(value.offsetMapping).toEqual([
+      { textFrom: 2, textTo: 5, docFrom: 2, docTo: 5, kind: "text" },
+      { textFrom: mention.from, textTo: mention.to, docFrom: 7, docTo: 8, kind: "mention" },
+      { textFrom: mention.to, textTo: text.length, docFrom: 8, docTo: 10, kind: "text" },
+    ]);
+  });
+
   it("round-trips a project mention through the editor document", () => {
     const value: PromptEditorValue = {
       text: "look at @project:proj_abc please",

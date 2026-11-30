@@ -404,13 +404,13 @@
     {
       "source": "composer/src/editor/prompt-editor-serialization.test.ts",
       "destination": "composer/src/editor/prompt-editor-serialization.test.ts",
-      "sha256": "354353a0a9bfe4348a5fab62fafeeafdb77cb1a5c14b30727a4528e456179f69",
+      "sha256": "7fa828c038a0228887a705dff1503ef3d05a430de73c6519ae418cb1fc131e8e",
       "sourceSha256": "354353a0a9bfe4348a5fab62fafeeafdb77cb1a5c14b30727a4528e456179f69"
     },
     {
       "source": "composer/src/editor/prompt-editor-serialization.ts",
       "destination": "composer/src/editor/prompt-editor-serialization.ts",
-      "sha256": "633f2cee9ab61c3e576defcfde45db23c4b62e1fc74ab78bcf318862b32a5928",
+      "sha256": "d366d9a428d670bf0f137c61eac1c516e9b7cf96ffc467555690376a649f01a8",
       "sourceSha256": "633f2cee9ab61c3e576defcfde45db23c4b62e1fc74ab78bcf318862b32a5928"
     },
     {
