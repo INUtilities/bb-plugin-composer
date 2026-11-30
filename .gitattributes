@@ -1,2 +1,8 @@
+# 복사 출처에 기록된 파일 해시를 Windows checkout에서도 유지한다.
+composer/** text=auto eol=lf
+lib/** text=auto eol=lf
+docs/composer-popovers.md text eol=lf
+docs/design-references/composer-model-effort/** text=auto eol=lf
+
 # 공식 SVG와 LICENSE의 원본 해시를 모든 checkout에서 유지한다.
 composer/assets/effort-candidates/* text eol=lf

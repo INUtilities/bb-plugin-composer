@@ -1,7 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { createRequire } from 'node:module';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { build } from 'esbuild';
+import { extract } from 'tar';
 import { execFileSync } from 'node:child_process';
 
 const here = import.meta.dirname;
@@ -13,13 +16,12 @@ const snapshot = path.join(out, 'snapshot');
 fs.mkdirSync(snapshot, { recursive: true });
 // 보관 기준 커밋의 제품 코드만 검수 폴더로 추출한다.
 const archive = execFileSync('git', ['archive', manifest.baseCommit, 'composer', 'lib'], { cwd:root, maxBuffer:16 * 1024 * 1024 });
-execFileSync('tar', ['-xf', '-'], { cwd:snapshot, input:archive });
-const esbuild = createRequire(path.join(root, '../bb-plugin-codes/package.json'))('esbuild');
+await pipeline(Readable.from([archive]), extract({ cwd: snapshot }));
 const reviewCommit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd:root, encoding:'utf8' }).trim();
 const input = fs.readFileSync(path.join(here, 'slot-review.tsx'), 'utf8');
 const source = input.replaceAll('__SNAP__', snapshot.replaceAll('\\', '/'))
   .replaceAll('__COMMIT__', manifest.baseCommit.slice(0, 7)).replaceAll('__REVIEW_COMMIT__', reviewCommit);
-const bundle = await esbuild.build({
+const bundle = await build({
   stdin:{ contents:source, sourcefile:'slot-review.tsx', resolveDir:snapshot, loader:'tsx' },
   bundle:true, write:false, format:'iife', platform:'browser', target:'es2022', minify:true, jsx:'automatic',
   loader:{ '.css':'empty' }, define:{ 'process.env.NODE_ENV':'"production"' },

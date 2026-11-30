@@ -402,38 +402,33 @@ function serializePromptEditorNode(
     appendChildren(node, nodePosition);
   };
 
+  // Serialize the quote and index how many prefix characters each line adds.
   const appendBlockquote = (node: ProseMirrorNode, nodePosition: number) => {
     const inner = serializePromptEditorNode(node, nodePosition);
-    const lines = inner.text.split("\n");
-    const lineGlobalStarts: number[] = [];
-    let innerOffset = 0;
-    for (const line of lines) {
-      lineGlobalStarts.push(innerOffset);
-      innerOffset += line.length + 1;
-    }
+    const lineOffsets: { end: number; prefixLength: number }[] = [];
+    let lineEnd = -1;
+    let prefixLength = 0;
+    const prefixedLines = inner.text.split("\n").map((line) => {
+      const prefix = line.length > 0 ? "> " : ">";
+      lineEnd += line.length + 1;
+      prefixLength += prefix.length;
+      lineOffsets.push({ end: lineEnd, prefixLength });
+      return prefix + line;
+    });
 
     const blockStart = text.length;
-    const prefixedLines = lines.map((line) =>
-      line.length > 0 ? `> ${line}` : ">",
-    );
     text += prefixedLines.join("\n");
 
+    // An offset on the newline belongs to the line that ends there.
     const prefixedOffset = (offset: number): number => {
-      let lineIndex = lines.length - 1;
-      for (let index = 0; index < lines.length; index += 1) {
-        if (offset <= lineGlobalStarts[index]! + lines[index]!.length) {
-          lineIndex = index;
-          break;
-        }
+      let first = 0;
+      let last = lineOffsets.length - 1;
+      while (first < last) {
+        const middle = first + Math.floor((last - first) / 2);
+        if (offset <= lineOffsets[middle]!.end) last = middle;
+        else first = middle + 1;
       }
-      const prefixDelta = prefixedLines
-        .slice(0, lineIndex + 1)
-        .reduce(
-          (sum, prefixedLine, index) =>
-            sum + (prefixedLine.length - lines[index]!.length),
-          0,
-        );
-      return offset + prefixDelta;
+      return offset + lineOffsets[first]!.prefixLength;
     };
 
     for (const segment of inner.offsetMapping) {

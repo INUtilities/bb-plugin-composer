@@ -9,6 +9,7 @@ import {
   promptEditorContentFromValue,
   promptEditorCopiedSlice,
   promptEditorInlineContentFromValue,
+  promptEditorSerializationFromDoc,
   promptEditorValueFromDoc,
   type PromptEditorValue,
 } from "./prompt-editor-serialization";
@@ -199,6 +200,75 @@ describe("promptEditorCopiedSlice", () => {
 });
 
 describe("prompt editor serialization", () => {
+  // Check text and editor positions across a shorter blank-line prefix.
+  it("maps quote text and mentions after a blank quote line", () => {
+    const prefix = "> 앞😀\n>\n> ";
+    const text = prefix + "@thread 끝";
+    const mention: ComposerMention = {
+      from: prefix.length,
+      to: prefix.length + "@thread".length,
+      kind: "thread",
+      threadId: "thr_123",
+      label: "@thread",
+    };
+    const doc = Node.fromJSON(
+      schema,
+      promptEditorContentFromValue({ text, mentions: [mention] }),
+    );
+
+    const value = promptEditorSerializationFromDoc(doc);
+    expect(value.text).toBe(text);
+    expect(value.mentions).toEqual([mention]);
+    expect(value.offsetMapping).toEqual([
+      { textFrom: 2, textTo: 5, docFrom: 2, docTo: 5, kind: "text" },
+      { textFrom: mention.from, textTo: mention.to, docFrom: 7, docTo: 8, kind: "mention" },
+      { textFrom: mention.to, textTo: text.length, docFrom: 8, docTo: 10, kind: "text" },
+    ]);
+  });
+
+  it("keeps mappings on the correct sides of consecutive quote line breaks", () => {
+    const before = "앞\n>\n>\n> ";
+    const between = "😀\n>\n>\n> ";
+    const after = "@thread\n>\n\n뒤";
+    const text = before + between + after;
+    const mentionStart = before.length + between.length;
+    const mention: ComposerMention = {
+      from: mentionStart,
+      to: mentionStart + "@thread".length,
+      kind: "thread",
+      threadId: "thr_123",
+      label: "@thread",
+    };
+    const doc = Node.fromJSON(
+      schema,
+      promptEditorContentFromValue({ text, mentions: [mention] }),
+    );
+
+    expect(promptEditorSerializationFromDoc(doc)).toEqual({
+      text,
+      mentions: [mention],
+      offsetMapping: [
+        { textFrom: 0, textTo: 1, docFrom: 1, docTo: 2, kind: "text" },
+        { textFrom: before.length, textTo: before.length + "😀".length, docFrom: 7, docTo: 9, kind: "text" },
+        { textFrom: mention.from, textTo: mention.to, docFrom: 12, docTo: 13, kind: "mention" },
+        { textFrom: text.length - 1, textTo: text.length, docFrom: 17, docTo: 18, kind: "text" },
+      ],
+    });
+  });
+
+  it.each([">", ">\n>\n>"])("serializes empty quote lines without text mappings: %j", (text) => {
+    const doc = Node.fromJSON(
+      schema,
+      promptEditorContentFromValue({ text, mentions: [] }),
+    );
+
+    expect(promptEditorSerializationFromDoc(doc)).toEqual({
+      text,
+      mentions: [],
+      offsetMapping: [],
+    });
+  });
+
   it("round-trips a project mention through the editor document", () => {
     const value: PromptEditorValue = {
       text: "look at @project:proj_abc please",

@@ -404,13 +404,13 @@
     {
       "source": "composer/src/editor/prompt-editor-serialization.test.ts",
       "destination": "composer/src/editor/prompt-editor-serialization.test.ts",
-      "sha256": "354353a0a9bfe4348a5fab62fafeeafdb77cb1a5c14b30727a4528e456179f69",
+      "sha256": "23c99097efb6761995d13cef901f10d520e9741acba24e399d84927972f9f4e1",
       "sourceSha256": "354353a0a9bfe4348a5fab62fafeeafdb77cb1a5c14b30727a4528e456179f69"
     },
     {
       "source": "composer/src/editor/prompt-editor-serialization.ts",
       "destination": "composer/src/editor/prompt-editor-serialization.ts",
-      "sha256": "633f2cee9ab61c3e576defcfde45db23c4b62e1fc74ab78bcf318862b32a5928",
+      "sha256": "d366d9a428d670bf0f137c61eac1c516e9b7cf96ffc467555690376a649f01a8",
       "sourceSha256": "633f2cee9ab61c3e576defcfde45db23c4b62e1fc74ab78bcf318862b32a5928"
     },
     {
@@ -971,7 +971,7 @@
     {
       "source": "docs/design-references/composer-model-effort/build-review.mjs",
       "destination": "docs/design-references/composer-model-effort/build-review.mjs",
-      "sha256": "a905a8ad1fdeee81d2dbcdd214d56bc58adfdc786fa110af039d409ff04a3702",
+      "sha256": "9d81192e96612be031efa80a21825b2333499816c84b557fde730ad9bee7ed8d",
       "sourceSha256": "a905a8ad1fdeee81d2dbcdd214d56bc58adfdc786fa110af039d409ff04a3702"
     },
     {
