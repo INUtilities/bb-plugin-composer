@@ -27,6 +27,7 @@ function pulse(): void {
 // 입력창 위의 옵션 필을 그리고 플러그인 항목은 공개 host renderer에 맡긴다.
 export function FluidOptionsPanel({ active = true, actions = [], plugins, onAttach, onAction, onClose, onPluginSelected }: FluidOptionsPanelProps) {
   const root = useRef<HTMLDivElement>(null);
+  const mounted = useRef(false);
   const entering = useRef<Animation[]>([]);
   const fading = useRef<Animation[]>([]);
   const restingOpacity = useRef(new Map<Element, number>());
@@ -38,6 +39,7 @@ export function FluidOptionsPanel({ active = true, actions = [], plugins, onAtta
   // 시각 상태의 수명과 클릭 차단의 수명을 분리해 빌리기 전 상호작용을 복구한다.
   useLayoutEffect(() => {
     if (!root.current) return;
+    mounted.current = true;
     const {shell,bars,pills}=fluidOptionPills(root.current);
     for (const pill of pills) {
       const opacity=Number.parseFloat(getComputedStyle(pill).opacity);
@@ -48,6 +50,8 @@ export function FluidOptionsPanel({ active = true, actions = [], plugins, onAtta
     shell?.setAttribute('data-bb-chat-ui-fluid-options-open', '');
     bars.forEach(bar => { bar.inert = true; });
     return () => {
+      mounted.current = false;
+      outgoing.current = new Map();
       shell?.removeAttribute('data-bb-chat-ui-fluid-options-open');
       shell?.removeAttribute('data-bb-chat-ui-fluid-options-returning');
       restoreInteraction.current(); restoreInteraction.current = () => {};
@@ -92,7 +96,8 @@ export function FluidOptionsPanel({ active = true, actions = [], plugins, onAtta
     motion?.addEventListener('change',reduce);
     return ()=>{
       clearTimeout(returnTimer);
-      outgoing.current=readFluidPillFrames([...items,...pills]);
+      // 같은 패널 안에서 다음 전환이 시작될 때만 현재 모양을 넘긴다.
+      if (mounted.current) outgoing.current=readFluidPillFrames([...items,...pills]);
       stopEntering();for (const animation of fading.current) animation.cancel();fading.current=[];
       motion?.removeEventListener('change',reduce);
     };
