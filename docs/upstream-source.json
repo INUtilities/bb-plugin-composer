@@ -386,7 +386,7 @@
     {
       "source": "composer/src/editor/prompt-editor-extensions.ts",
       "destination": "composer/src/editor/prompt-editor-extensions.ts",
-      "sha256": "16e93cbcb38e31f4da6d3241316e1be5035581969572db6bb5c37383939c27ce",
+      "sha256": "33b2647f3a148b4a8b51a3aea957725648e919c9d1bfba0fa69c55622a6dca1d",
       "sourceSha256": "16e93cbcb38e31f4da6d3241316e1be5035581969572db6bb5c37383939c27ce"
     },
     {
