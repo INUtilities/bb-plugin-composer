@@ -660,7 +660,7 @@
     {
       "source": "lib/fluid-composer-layout.ts",
       "destination": "lib/fluid-composer-layout.ts",
-      "sha256": "9e8a559aa1912d635de41d3c2a5d9eba5e53cbd657f594180050bf8f93564fb9",
+      "sha256": "732589d2825b67401e4b5cd8f67ad4e641917c1f12cac161f6c480263e195321",
       "sourceSha256": "065d1def4969ea45feba69a0ed13f702026ef041d92ba60753a95c7af12822b7",
       "integrationOverlay": true
     },

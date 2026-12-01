@@ -1,13 +1,16 @@
 const pixels = (value: string): number => Number.parseFloat(value) || 0;
 
-/** 펼친 입력에서도 접힌 열의 가용 폭으로 판단해 줄바꿈 경계의 왕복을 막는다. */
+// 여러 줄이 이미 있는 입력은 컨트롤 폭을 읽지 않고, 자동 줄바꿈만 접힌 열의 폭으로 판단한다.
 export function needsFullWidthComposer(row: HTMLElement, editor: HTMLElement, options: HTMLElement, actions: HTMLElement): boolean {
   const win = row.ownerDocument.defaultView;
   if (!win) return false;
   const rowWidth = row.getBoundingClientRect().width;
   if (rowWidth <= 0) return false;
-  const rowStyle = win.getComputedStyle(row);
   const lineHeight = pixels(win.getComputedStyle(editor).lineHeight) || 24;
+  const tallerThanOneLine = editor.getBoundingClientRect().height > lineHeight + 1;
+  if (tallerThanOneLine && (editor.childElementCount > 1 || editor.querySelector('br:not(.ProseMirror-trailingBreak)'))) return true;
+
+  const rowStyle = win.getComputedStyle(row);
   const label = options.querySelector<HTMLElement>('[data-bb-chat-ui-fluid-effort]:not([data-bb-chat-ui-fluid-effort-peek]) > [data-bb-chat-ui-fluid-effort-label]');
   const effortSpace = label && !label.closest('[hidden]') ? label.getBoundingClientRect().width + pixels(win.getComputedStyle(label.parentElement!).columnGap) : 0;
   const compactModelWidth = pixels(rowStyle.getPropertyValue('--bb-chat-ui-fluid-compact-model-width'));
@@ -16,8 +19,7 @@ export function needsFullWidthComposer(row: HTMLElement, editor: HTMLElement, op
     : null;
   const modelSpace = model && !model.closest('[hidden]') ? Math.max(0, model.getBoundingClientRect().width - compactModelWidth) : 0;
   const compactSpace = effortSpace + modelSpace;
-  const hardLines = editor.childElementCount > 1 || !!editor.querySelector('br:not(.ProseMirror-trailingBreak)');
-  if (editor.getBoundingClientRect().height > lineHeight + 1 && (!compactSpace || hardLines)) return true;
+  if (tallerThanOneLine && !compactSpace) return true;
 
   const scroll = editor.closest<HTMLElement>('[data-promptbox-editor-scroll]');
   const scrollStyle = scroll ? win.getComputedStyle(scroll) : null;
