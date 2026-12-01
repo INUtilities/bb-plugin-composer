@@ -301,7 +301,7 @@
     {
       "source": "composer/src/PromptBoxInternal.tsx",
       "destination": "composer/src/PromptBoxInternal.tsx",
-      "sha256": "7b1e377a87149de573b2a980525f96df7140306fbbb627f7b5430f66bb1b4717",
+      "sha256": "f37c9c483badd52b4fe2f89a3d98cd94188d004ddc380f6a111be9911b629044",
       "sourceSha256": "fa3b85470e5b81c2e16800a4136bb46d666987bba1a19c8112e8b021d0f51111",
       "integrationOverlay": true
     },
@@ -638,7 +638,7 @@
     {
       "source": "lib/fluid-composer.ts",
       "destination": "lib/fluid-composer.ts",
-      "sha256": "1fa33bd8bb10ed38f8b69b4db166a5622e7c51a5268ca12977a4d472427f54c7",
+      "sha256": "02c77c6a40ed63e6f6cc3292ad115c8cece70b1c4f089ec1cdf03035e70c11c2",
       "sourceSha256": "46c502f5c30eed2a2ce73dffb4f505464efbdc6abfc3d492dcd3ae875fe35d05",
       "integrationOverlay": true,
       "integrationReason": "로컬 main 78807cc의 활성 stylesheet 공유 보존 및 스레드 하단의 점진적 블러와 배경색 적용"

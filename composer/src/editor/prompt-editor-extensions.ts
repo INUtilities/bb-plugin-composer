@@ -17,13 +17,19 @@ interface PromptEditorExtensionsOptions extends PromptDecorationExtensionOptions
   getPlaceholder: () => string;
 }
 
+const PlainInputBlockquote = Blockquote.extend({
+  // 클립보드의 HTML 인용은 읽고 직접 입력한 >에는 서식을 적용하지 않는다.
+  addInputRules() { return []; },
+});
+
+// 일반 본문과 멘션을 처리하는 컴포저 편집 확장을 구성한다.
 export function promptEditorExtensions({
   getPlaceholder,
   getDecorationSources,
   onRuleError,
 }: PromptEditorExtensionsOptions): AnyExtension[] {
   return [
-    Blockquote,
+    PlainInputBlockquote,
     Document,
     HardBreak,
     UndoRedo,

@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
-import {cleanup, fireEvent, screen, waitFor} from '@testing-library/react';
+import {cleanup, fireEvent, screen, waitFor, within} from '@testing-library/react';
 import {renderSlot} from '@get-bb/plugin-sdk/testing/app';
-import type {ExperimentalComposerRendererApi} from '@get-bb/plugin-sdk/app';
+import type {ComposerMention, ExperimentalComposerRendererApi, PluginBrowserBbSdk} from '@get-bb/plugin-sdk/app';
 import {Composer} from '../app';
 
 beforeEach(() => vi.stubGlobal('matchMedia', (media: string) => ({media, matches: false, onchange: null, addEventListener(){}, removeEventListener(){}, addListener(){}, removeListener(){}, dispatchEvent(){return true;}})));
 afterEach(() => {cleanup(); vi.unstubAllGlobals();});
 
 // BB를 대신하는 합성 초안과 전송 콜백으로 독립 슬롯을 연다.
-function mount(text = '보관할 초안') {
+function mount(text = '보관할 초안', mentions: ComposerMention[] = [], callRpc?: PluginBrowserBbSdk['plugins']['callRpc']) {
  const run = vi.fn();
  const scope = {kind: 'thread', threadId: 'thr_standalone_fixture'} as const;
  const renderer: ExperimentalComposerRendererApi = {
@@ -21,7 +21,7 @@ function mount(text = '보관할 초안') {
   threadLinks:{parse:()=>null,cached:()=>null,resolve:async()=>{}}, clipboard:{readMessage:()=>null,readMessageImage:async()=>new File([],'unused')},
   dispatchAppCommandKey:()=>false, showError:vi.fn(), attachmentSrc:()=>'',
  };
- return {run, mounted:renderSlot({component:Composer},{},{composer:{scope,text},composerRenderer:renderer})};
+ return {run, mounted:renderSlot({component:Composer},{},{composer:{scope,text,mentions},composerRenderer:renderer,sdk:callRpc?{plugins:{callRpc}}:undefined})};
 }
 
 it('installs Fluid only while the standalone composer is mounted and restores prior root state', async () => {
@@ -92,4 +92,86 @@ it('shares styles with peers and installs them again after renderer deselection'
   try{await waitFor(()=>expect(c.mounted.container.querySelector('.ProseMirror')).toBeTruthy());expect(document.querySelectorAll('#bb-chat-ui-fluid-composer')).toHaveLength(1);}finally{c.mounted.unmount();}
   expect(document.getElementById('bb-chat-ui-fluid-composer')).toBeNull();
  }finally{a.mounted.unmount();b.mounted.unmount();}
+});
+
+// 저장한 멘션을 카드로 표시하고 사용자의 기호와 비인용 멘션을 보존한다.
+it('shows cards for explicit quote mentions while literal greater-than text remains in the editor', async () => {
+ const stored = '> Code selection';
+ const other = '@Unrelated';
+ const text = `> Original inline quote\n> Full detail\n\nDraft before ${stored} ${other} draft after.`;
+ const from = text.indexOf(stored);
+ const otherFrom = text.indexOf(other);
+ const {mounted,run} = mount(text, [{
+  kind:'plugin', pluginId:'codes', provider:'composer-quote-v1', id:'fixture', icon:'Quote',
+  from, to:from+stored.length, label:stored,
+ }, {
+  kind:'plugin', pluginId:'another-plugin', provider:'unrelated', id:'other',
+  from:otherFrom, to:otherFrom+other.length, label:other,
+ }]);
+ try {
+  const cards = await screen.findByRole('list',{name:'Quotes'});
+  expect(within(cards).getAllByRole('listitem')).toHaveLength(1);
+  const editor = mounted.container.querySelector<HTMLElement>('.ProseMirror')!;
+  expect(cards.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(editor.textContent).toContain('> Original inline quote');
+  expect(editor.querySelector('blockquote')).toBeNull();
+  expect(within(cards).getByRole('button',{name:`Open quote: ${stored}`})).toBeTruthy();
+  expect(mounted.inspection.composer.draft.mentions).toMatchObject([{id:'fixture'}, {id:'other'}]);
+  expect(mounted.inspection.composer.text).toBe(text);
+  fireEvent.click(within(cards).getByRole('button',{name:`Remove quote: ${stored}`}));
+  await waitFor(()=>expect(mounted.inspection.composer.text).toBe(`> Original inline quote\n> Full detail\n\nDraft before  ${other} draft after.`));
+  expect(screen.queryByRole('list',{name:'Quotes'})).toBeNull();
+  expect(mounted.inspection.composer.draft.mentions).toMatchObject([{id:'other'}]);
+  expect(run).not.toHaveBeenCalled();
+ } finally { mounted.unmount(); }
+});
+
+// 카드만 있던 줄을 제거한 뒤 답장 입력으로 돌아간다.
+it('cleans visual quote separators when the last saved card is removed', async () => {
+ const top = 'Quote one';
+ const bottom = 'Quote two';
+ const text = `${top}\n\n${bottom}\n\nThe reply stays.`;
+ const calls: string[] = [];
+ // 저장됐던 Chat UI 카드의 원문을 제공하는 RPC를 재현한다.
+ const callRpc: PluginBrowserBbSdk['plugins']['callRpc'] = async ({pluginId,method,outputSchema}) => {
+  calls.push(`${pluginId}/${method}`);
+  return outputSchema.parse({text:'<img src=x onerror=alert(1)>\n북마크된 원문'});
+ };
+ const {mounted} = mount(text, [top,bottom].map((label,index) => {
+  const from = text.indexOf(label);
+  return {kind:'plugin', pluginId:'bb-chat-ui', provider:'quote', id:`fixture-${index}`, from, to:from+label.length, label};
+ }), callRpc);
+ try {
+  const cards = await screen.findByRole('list',{name:'Quotes'});
+  expect(calls).toEqual([]);
+  fireEvent.click(within(cards).getByRole('button',{name:'Open quote: Quote one'}));
+  const detail = screen.getByRole('region',{name:'Quote preview: Quote one'});
+  await within(detail).findByText(/북마크된 원문/);
+  expect(detail.querySelector('img')).toBeNull();
+  expect(calls).toEqual(['bb-chat-ui/readQuote']);
+  fireEvent.click(within(cards).getByRole('button',{name:'Remove quote: Quote one'}));
+  fireEvent.click(within(cards).getByRole('button',{name:'Remove quote: Quote two'}));
+  await waitFor(()=>expect(mounted.inspection.composer.text).toBe('The reply stays.'));
+  expect(screen.queryByRole('list',{name:'Quotes'})).toBeNull();
+ } finally { mounted.unmount(); }
+});
+
+// 폰의 인용 원문을 컴포저와 분리된 드로어에 열고 닫는다.
+it('opens a phone quote in a drawer outside the composer', async () => {
+ vi.stubGlobal('matchMedia',(media:string)=>({media,matches:['(hover: none)','(pointer: coarse)','(any-pointer: coarse)'].includes(media),onchange:null,addEventListener(){},removeEventListener(){},addListener(){},removeListener(){},dispatchEvent(){return true;}}));
+ const label = 'Code sample';
+ // 폰에 표시할 실제 줄바꿈과 코드 원문을 제공한다.
+ const callRpc: PluginBrowserBbSdk['plugins']['callRpc'] = async ({outputSchema}) => outputSchema.parse({text:'코멘트\nexample.ts:1\nconst test = true;'});
+ const {mounted} = mount(label, [{kind:'plugin',pluginId:'codes',provider:'composer-quote-v1',id:'fixture',label,from:0,to:label.length}], callRpc);
+ try {
+  const button = await screen.findByRole('button',{name:`Open quote: ${label}`});
+  fireEvent.click(button);
+  const drawer = await screen.findByRole('dialog',{name:`Quote preview: ${label}`});
+  expect(mounted.container.contains(drawer)).toBe(false);
+  const body = await within(drawer).findByText(/const test = true;/);
+  expect(body.textContent).toBe('코멘트\nexample.ts:1\nconst test = true;');
+  fireEvent.click(within(drawer).getByRole('button',{name:'Close quote'}));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+ } finally { mounted.unmount(); }
 });

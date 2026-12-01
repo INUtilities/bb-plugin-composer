@@ -98,6 +98,8 @@ import {
 import { blurActiveKeyboardInputWithin } from "../components/ui/overlay-trigger";
 import { cn } from "../lib/utils";
 import { AttachmentPreview } from "./AttachmentPreview";
+import { ComposerQuoteCards } from "./ComposerQuoteCards";
+import { PromptQuoteCardsExtension } from "./editor/prompt-quote-cards";
 import { areDraftsEqual, isDraftEmpty } from "./composer-draft";
 import {
   commandMentionTarget,
@@ -637,12 +639,6 @@ function promptEditorSliceHasBlockquote(slice: Slice): boolean {
     return true;
   });
   return hasBlockquote;
-}
-
-function plainTextHasQuoteLine(text: string): boolean {
-  return normalizePastedPlainText(text)
-    .split("\n")
-    .some((line) => line === ">" || line.startsWith("> "));
 }
 
 function trimTrailingPromptNewlines(
@@ -1773,6 +1769,7 @@ export function PromptBoxInternal({
         resolveThreads: (threadIds, signal, onBatch) =>
           rendererRef.current.threadLinks.resolve(threadIds, signal, onBatch),
       }),
+      PromptQuoteCardsExtension,
       AttachmentHistory.configure({
         onChange: (id, present) =>
           setAttachmentPresenceRef.current(id, present),
@@ -1956,6 +1953,7 @@ export function PromptBoxInternal({
           if (event.key === "Enter") pendingPhoneEnterDocRef.current = null;
           return handleEditorKeyDownRef.current(event);
         },
+        // 일반 붙여넣기와 실제 HTML 인용을 평문 초안으로 보존한다.
         handlePaste: (view, event, slice) => {
           const skipThreadLinks = pasteWithoutFormattingRef.current;
           pasteWithoutFormattingRef.current = false;
@@ -2077,13 +2075,10 @@ export function PromptBoxInternal({
             return true;
           }
 
-          const sliceHasBlockquote = promptEditorSliceHasBlockquote(slice);
-          if (sliceHasBlockquote || plainTextHasQuoteLine(plainText)) {
+          if (promptEditorSliceHasBlockquote(slice)) {
             event.preventDefault();
             const pastedValue = trimTrailingPromptNewlines(
-              sliceHasBlockquote
-                ? promptEditorValueFromSlice(slice, view.state.schema)
-                : promptEditorValueFromPlainText(plainText, promptActions),
+              promptEditorValueFromSlice(slice, view.state.schema),
             );
             if (pastedValue.text.length === 0) return true;
 
@@ -2283,6 +2278,7 @@ export function PromptBoxInternal({
     valueRef.current = value;
   }, [value]);
 
+  // 호스트가 보낸 초안 교체는 사용자 편집으로 다시 전달하지 않는다.
   useLayoutEffect(() => {
     if (!editor) return;
     const nextValue = {
@@ -2301,7 +2297,7 @@ export function PromptBoxInternal({
     try {
       skipEditorChangeRef.current = true;
       cancelPromptThreadLinkPaste(editor);
-      editor.commands.setContent(promptEditorContentFromValue(nextValue));
+      editor.commands.setContent(promptEditorContentFromValue(nextValue), { emitUpdate: false });
       lastSyncedEditorValueRef.current = nextValue;
     } finally {
       skipEditorChangeRef.current = false;
@@ -3541,7 +3537,9 @@ export function PromptBoxInternal({
           {picker.confirm}
           </div>
         </>}
-        attachments={<><AttachmentPreview attachments={attachments} pendingUploads={pendingUploads} attachmentProjectId={attachmentProjectId}
+        attachments={<>
+          <ComposerQuoteCards editor={editor} locked={composerInputLocked || isSubmitting || picker.open} device={device} />
+          <AttachmentPreview attachments={attachments} pendingUploads={pendingUploads} attachmentProjectId={attachmentProjectId}
           expandedImageIndex={expandedImageIndex} onExpandedImageIndexChange={setExpandedImageIndex} onRemoveAttachment={onUpdateAttachments ? removeAttachment : undefined} />
           {attachmentError ? <div className="mx-3 my-1 text-xs text-destructive">{attachmentError}</div> : null}</>}
         voice={voice && showVoiceActionGroup ? <VoiceRecordingBar isCompact state={renderedVoiceActionState} delivery={voice.delivery} stream={voice.stream}
