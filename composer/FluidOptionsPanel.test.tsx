@@ -223,10 +223,17 @@ it('stagger-exits the menu then stagger-enters the original pills, cancelling bo
   expect(returns.map(entry=>entry.target.textContent)).toEqual(['Goal','Diff','정보']);
   expect(returns.map(entry=>entry.options.delay)).toEqual([245,290,335]);
   expect(returns.every(entry=>entry.options.fill==='both' && entry.frames.at(-1)?.opacity===1)).toBe(true);
+  const midTransition=returns[0]!.target as HTMLElement;
+  midTransition.style.opacity='0.4';
+  midTransition.style.transform='translateY(7px)';
   const closing=[...entries];entries.length=0;v.rerender(<Harness active/> );
   expect(closing.every(entry=>entry.cancel.mock.calls.length===1)).toBe(true);
   expect(entries.filter(entry=>entry.options.duration===200).map(entry=>entry.options.delay)).toEqual([0,45,90]);
   expect(entries.filter(entry=>entry.options.duration===460).map(entry=>entry.options.delay)).toEqual([290,335]);
-  v.unmount();expect(entries.every(entry=>entry.cancel.mock.calls.length===1)).toBe(true);
+  expect(entries.find(entry=>entry.target===midTransition)?.frames[0]).toMatchObject({opacity:0.4,transform:'translateY(7px)'});
+  const styleReads=vi.spyOn(window,'getComputedStyle');
+  v.unmount();
+  expect(entries.every(entry=>entry.cancel.mock.calls.length===1)).toBe(true);
+  expect(styleReads.mock.calls.filter(([item])=>entries.some(entry=>entry.target===item))).toHaveLength(0);
  }finally{Element.prototype.animate=previous;}
 });

@@ -78,13 +78,13 @@
     {
       "source": "composer/FluidOptionsPanel.test.tsx",
       "destination": "composer/FluidOptionsPanel.test.tsx",
-      "sha256": "9dc69c9ae7ebb94f62495c799e1dc806003a22ce20ea3b3bd5723c201f021fd5",
+      "sha256": "10894b34529f668a34394ef5dade2582321c59bc3be52380a683f7dcaef5bad2",
       "sourceSha256": "9dc69c9ae7ebb94f62495c799e1dc806003a22ce20ea3b3bd5723c201f021fd5"
     },
     {
       "source": "composer/FluidOptionsPanel.tsx",
       "destination": "composer/FluidOptionsPanel.tsx",
-      "sha256": "abfa4fddd794f3c8c351b58f862b016e19ce13d8e1142278070a65c36dba8640",
+      "sha256": "5b3864a3b6e74043e188a0fcedeafd52e6740c037a64fefd6c32b6af8dc253ad",
       "sourceSha256": "4555de49ad8c359031460166b10c4ee31d419c5ad35bc01e305bd768c60294a9",
       "integrationOverlay": true
     },
