@@ -1793,6 +1793,29 @@ export function PromptBoxInternal({
     // oxlint-disable-next-line react/exhaustive-deps -- value/mentionRanges are read once per editor instance on purpose (see above).
   }, []);
 
+  // 큰 텍스트를 파일로 첨부하고 실행 취소로 본문을 복원할 수 있게 한다.
+  const attachPastedText = (view: EditorView, plainText: string) => {
+    const file = new File([plainText], "Pasted text.txt", {
+      type: "text/plain",
+    });
+    // 첨부가 선택 영역을 바꾼 경우에만 편집기 값을 초안에 반영한다.
+    attachFilesWithHistoryRef.current([file], (id, currentEditor) => {
+      const previousDoc = currentEditor.state.doc;
+      recordPastedTextHistory(
+        currentEditor,
+        id,
+        promptEditorValueFromPlainText(plainText, promptActions),
+      );
+      if (currentEditor.state.doc.eq(previousDoc)) return;
+      const nextValue = trimTrailingPromptNewlines(
+        promptEditorValueFromDoc(currentEditor.state.doc),
+      );
+      lastSyncedEditorValueRef.current = nextValue;
+      onChangeRef.current(nextValue.text, nextValue.mentions);
+    });
+    view.focus();
+  };
+
   const editor = useEditor(
     {
       extensions: editorExtensions,
@@ -1822,6 +1845,64 @@ export function PromptBoxInternal({
         clipboardTextSerializer: (slice, view) =>
           promptEditorClipboardTextFromSlice(slice, view.state.schema),
         handleDOMEvents: {
+          // 같은 캐럿을 확인한 대용량 일반 텍스트만 기본 클립보드 파싱 전에 첨부한다.
+          paste: (view, event) => {
+            const clipboard = event.clipboardData;
+            if (
+              !view.editable ||
+              view.composing ||
+              !event.cancelable ||
+              event.defaultPrevented ||
+              !clipboard ||
+              !onAttachFilesRef.current
+            ) {
+              return false;
+            }
+            const plainText = clipboard.getData("text/plain");
+            if (
+              plainText.length < PASTED_TEXT_ATTACHMENT_MIN_LENGTH ||
+              Array.from(clipboard.items ?? []).some(
+                (item) => item.kind === "file",
+              )
+            ) {
+              return false;
+            }
+            const editorSelection = view.state.selection;
+            const browserSelection = view.dom.ownerDocument.getSelection();
+            if (
+              !editorSelection.empty ||
+              !browserSelection?.isCollapsed ||
+              !browserSelection.anchorNode ||
+              !view.dom.contains(browserSelection.anchorNode)
+            ) {
+              return false;
+            }
+            try {
+              if (
+                view.posAtDOM(
+                  browserSelection.anchorNode,
+                  browserSelection.anchorOffset,
+                ) !== editorSelection.from
+              ) {
+                return false;
+              }
+            } catch {
+              return false;
+            }
+
+            if (
+              !pasteWithoutFormattingRef.current &&
+              rendererRef.current.clipboard.readMessage(
+                clipboard.getData("text/html"),
+              )
+            ) {
+              return false;
+            }
+            pasteWithoutFormattingRef.current = false;
+            event.preventDefault();
+            attachPastedText(view, plainText);
+            return true;
+          },
           auxclick: (_view, event) => {
             return suppressPromptEditorAnchorActivation(event);
           },
@@ -1956,7 +2037,7 @@ export function PromptBoxInternal({
           if (event.key === "Enter") pendingPhoneEnterDocRef.current = null;
           return handleEditorKeyDownRef.current(event);
         },
-        // 완료된 첨부 경로를 먼저 처리하고 편집기에 삽입할 때만 HTML을 해석한다.
+        // 첨부를 먼저 처리하고 인라인으로 붙일 HTML은 서식과 인용을 보존한다.
         handlePaste: (view, event, slice) => {
           const skipThreadLinks = pasteWithoutFormattingRef.current;
           pasteWithoutFormattingRef.current = false;
@@ -2030,24 +2111,7 @@ export function PromptBoxInternal({
             plainText.length >= PASTED_TEXT_ATTACHMENT_MIN_LENGTH
           ) {
             event.preventDefault();
-            const file = new File([plainText], "Pasted text.txt", {
-              type: "text/plain",
-            });
-            attachFilesWithHistoryRef.current([file], (id, currentEditor) => {
-              const previousDoc = currentEditor.state.doc;
-              recordPastedTextHistory(
-                currentEditor,
-                id,
-                promptEditorValueFromPlainText(plainText, promptActions),
-              );
-              if (currentEditor.state.doc.eq(previousDoc)) return;
-              const nextValue = trimTrailingPromptNewlines(
-                promptEditorValueFromDoc(currentEditor.state.doc),
-              );
-              lastSyncedEditorValueRef.current = nextValue;
-              onChangeRef.current(nextValue.text, nextValue.mentions);
-            });
-            view.focus();
+            attachPastedText(view, plainText);
             return true;
           }
 

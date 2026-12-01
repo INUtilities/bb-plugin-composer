@@ -301,7 +301,7 @@
     {
       "source": "composer/src/PromptBoxInternal.tsx",
       "destination": "composer/src/PromptBoxInternal.tsx",
-      "sha256": "e95995e41d259cb6492c331241054ec0face4e2a622f9c4b290d56be8c5381ff",
+      "sha256": "0283724130e9d167e37345a4b7559668f378072935a9e27616d203d1049a1b45",
       "sourceSha256": "fa3b85470e5b81c2e16800a4136bb46d666987bba1a19c8112e8b021d0f51111",
       "integrationOverlay": true
     },
