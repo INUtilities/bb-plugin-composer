@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useSdk } from "@get-bb/plugin-sdk/app";
+import * as Popover from "@radix-ui/react-popover";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { Editor } from "@tiptap/react";
 import type { Device } from "../../lib/device";
 import { readComposerQuoteOutput } from "../../lib/explicit-quotes";
 import { Icon } from "../components/ui/icon";
 import { ResponsiveDrawerShell } from "../components/ui/responsive-overlay";
+import { usePortalScopeProps } from "../lib/portal-scope";
 import { promptQuoteCards, promptQuoteRemoval, promptQuoteRemovalKey, type PromptQuoteCard } from "./editor/prompt-quote-cards";
 import "./composer-quote-cards.css";
 
@@ -63,6 +65,8 @@ export function ComposerQuoteCards({ editor, locked, device }: { editor: Editor 
     };
   }, [editor]);
   const cards = useSyncExternalStore(subscribe, readCards, readCards);
+  const portalScopeProps = usePortalScopeProps();
+  const lastOpenedNode = useRef<ProseMirrorNode | null>(null);
   const [expandedNode, setExpandedNode] = useState<ProseMirrorNode | null>(null);
   const expanded = cards.find(card => card.node === expandedNode);
   if (!editor || cards.length === 0) return null;
@@ -75,31 +79,28 @@ export function ComposerQuoteCards({ editor, locked, device }: { editor: Editor 
     editor.commands.focus("end");
   };
 
-  // 한 번에 카드 하나의 원문을 연다.
-  const toggleDetail = (card: PromptQuoteCard) => {
-    setExpandedNode(current => current === card.node ? null : card.node);
-  };
-
-  // 드로어를 닫으면 원문 조회와 카드의 열림 상태를 함께 정리한다.
+  const phone = device === "phone";
   const onDrawerOpenChange = (open: boolean) => {
     if (!open) setExpandedNode(null);
   };
-  const detail = expanded && <ComposerQuoteDetail key={`${expanded.mention.pluginId}:${expanded.method}:${expanded.mention.id}`} card={expanded} />;
 
   return (
     <>
       <ul data-promptbox-quote-cards="" aria-label="Quotes">
-        {cards.map(card => (
-          <li key={`${card.from}:${card.mention.id}`}>
+        {cards.map(card => {
+          const open = expanded === card;
+          const trigger = (
             <button
               type="button"
               data-promptbox-quote-card-preview=""
               aria-label={`Open quote: ${card.label}`}
               title={card.label}
               disabled={locked}
-              aria-expanded={expandedNode === card.node}
-              aria-haspopup={device === "phone" ? "dialog" : undefined}
-              onClick={() => toggleDetail(card)}
+              {...(phone && {
+                "aria-expanded": open,
+                "aria-haspopup": "dialog" as const,
+                onClick: () => setExpandedNode(open ? null : card.node),
+              })}
             >
               <span data-promptbox-quote-card-icon="" aria-hidden="true">
                 <span data-icon-root=""><Icon name={card.mention.icon ?? "Quote"} className="size-3.5" /></span>
@@ -109,11 +110,47 @@ export function ComposerQuoteCards({ editor, locked, device }: { editor: Editor 
                 <span>Quote</span>
               </span>
             </button>
-            <button type="button" data-promptbox-quote-card-remove="" aria-label={`Remove quote: ${card.label}`} disabled={locked} onClick={() => remove(card)}>
-              <Icon name="X" className="size-3" aria-hidden="true" />
-            </button>
-          </li>
-        ))}
+          );
+          return (
+            <li key={`${card.from}:${card.mention.id}`}>
+              {phone ? trigger : (
+                <Popover.Root open={open} onOpenChange={next => {
+                  if (next) lastOpenedNode.current = card.node;
+                  setExpandedNode(current => next ? card.node : current === card.node ? null : current);
+                }}>
+                  <Popover.Trigger asChild>{trigger}</Popover.Trigger>
+                  <Popover.Portal>
+                    <Popover.Content
+                      {...portalScopeProps}
+                      data-promptbox-quote-popover=""
+                      data-bb-frost-surface="popover"
+                      aria-label={`Quote preview: ${card.label}`}
+                      side="top"
+                      align="start"
+                      sideOffset={8}
+                      avoidCollisions={false}
+                      hideWhenDetached
+                      onCloseAutoFocus={event => {
+                        if (lastOpenedNode.current !== card.node) event.preventDefault();
+                      }}
+                      onInteractOutside={event => {
+                        // Let the other card's click switch previews in a single update.
+                        if (event.target instanceof Element && event.target.closest("[data-promptbox-quote-card-preview]")) {
+                          event.preventDefault();
+                        }
+                      }}
+                    >
+                      <ComposerQuoteDetail card={card} />
+                    </Popover.Content>
+                  </Popover.Portal>
+                </Popover.Root>
+              )}
+              <button type="button" data-promptbox-quote-card-remove="" aria-label={`Remove quote: ${card.label}`} disabled={locked} onClick={() => remove(card)}>
+                <Icon name="X" className="size-3" aria-hidden="true" />
+              </button>
+            </li>
+          );
+        })}
       </ul>
       {device === "phone" ? (
         <ResponsiveDrawerShell
@@ -130,9 +167,9 @@ export function ComposerQuoteCards({ editor, locked, device }: { editor: Editor 
               </button>
             </div>
           )}
-          {detail}
+          {expanded && <ComposerQuoteDetail key={`${expanded.mention.pluginId}:${expanded.method}:${expanded.mention.id}`} card={expanded} />}
         </ResponsiveDrawerShell>
-      ) : detail}
+      ) : null}
     </>
   );
 }

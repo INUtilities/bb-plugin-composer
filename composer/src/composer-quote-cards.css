@@ -123,6 +123,24 @@
   overflow-wrap: anywhere;
 }
 
+[data-promptbox-quote-popover] {
+  z-index: 50;
+  width: min(24rem, calc(100vw - var(--spacing) * 4));
+  /* Keep the top placement and slide the panel left if the card is near the right edge. */
+  translate: min(0px, calc(var(--radix-popover-content-available-width, 100vw) - 100% - var(--spacing) * 2)) 0;
+  padding: var(--spacing);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--popover);
+  box-shadow: var(--shadow-lg);
+}
+
+[data-promptbox-quote-popover] [data-promptbox-quote-detail] {
+  margin: 0;
+  background: transparent;
+  color: var(--popover-foreground);
+}
+
 .composer-quote-preview-drawer [data-promptbox-quote-detail] {
   min-height: 0;
   max-height: none;
