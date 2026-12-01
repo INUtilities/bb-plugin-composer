@@ -39,6 +39,8 @@ interface PromptEditorContentValue {
   mentions: readonly ComposerMention[];
 }
 
+const serializedParagraphs = new WeakMap<ProseMirrorNode, PromptEditorValue>();
+
 export interface PromptEditorMentionAttrs {
   mention: MentionTarget;
   serializedText: string;
@@ -67,7 +69,7 @@ export function parsePromptEditorMentionAttrs(
 
 const WORD_CHARACTER_AT_START = /^[\p{L}\p{N}]/u;
 const WORD_CHARACTER_AT_END = /[\p{L}\p{N}]$/u;
-const DRAFT_PARAGRAPH_LINE_LIMIT = 128;
+const DRAFT_PARAGRAPH_LINE_LIMIT = 32;
 
 function needsMentionSeparator(
   previous: ProseMirrorNode | null,
@@ -355,32 +357,34 @@ export function promptEditorInlineContentFromValue(
   return content;
 }
 
+// 본문과 멘션을 읽고 요청한 경우에만 편집기 위치 표를 채운다.
 function serializePromptEditorNode(
   doc: ProseMirrorNode,
   rootPosition: number,
-): PromptEditorSerialization {
+  offsetMapping?: PromptEditorOffsetSegment[],
+): PromptEditorValue {
   let text = "";
   let previousSerializedBlockWasBlockquote: boolean | null = null;
   const mentions: ComposerMention[] = [];
-  const offsetMapping: PromptEditorOffsetSegment[] = [];
   let previousInline: ProseMirrorNode | null = null;
 
+  // 텍스트를 추가하고 본문에 기록한 시작 위치를 반환한다.
   const appendInlineText = (
     value: string,
     docFrom: number,
     docTo: number,
     kind: PromptEditorOffsetSegment["kind"],
-  ): { end: number; start: number } => {
+  ): number => {
     const start = text.length;
     text += value;
-    offsetMapping.push({
+    offsetMapping?.push({
       textFrom: start,
       textTo: text.length,
       docFrom,
       docTo,
       kind,
     });
-    return { start, end: text.length };
+    return start;
   };
 
   const appendBlockBoundary = (blockIsBlockquote: boolean) => {
@@ -394,6 +398,7 @@ function serializePromptEditorNode(
     previousSerializedBlockWasBlockquote = blockIsBlockquote;
   };
 
+  // 텍스트, 줄바꿈과 멘션을 본문에 순서대로 추가한다.
   const appendInline = (node: ProseMirrorNode, nodePosition: number) => {
     if (node.type.name === "text") {
       const value = node.text ?? "";
@@ -424,13 +429,13 @@ function serializePromptEditorNode(
           text += " ";
         }
         previousInline = node;
-        const span = appendInlineText(
+        const start = appendInlineText(
           attrs.serializedText,
           nodePosition,
           nodePosition + node.nodeSize,
           "mention",
         );
-        mentions.push(mentionInRange(attrs.mention, span.start, span.end));
+        mentions.push(mentionInRange(attrs.mention, start, text.length));
       }
       return;
     }
@@ -439,7 +444,8 @@ function serializePromptEditorNode(
 
   // Serialize the quote and index how many prefix characters each line adds.
   const appendBlockquote = (node: ProseMirrorNode, nodePosition: number) => {
-    const inner = serializePromptEditorNode(node, nodePosition);
+    const innerOffsets: PromptEditorOffsetSegment[] | undefined = offsetMapping ? [] : undefined;
+    const inner = serializePromptEditorNode(node, nodePosition, innerOffsets);
     const lineOffsets: { end: number; prefixLength: number }[] = [];
     let lineEnd = -1;
     let prefixLength = 0;
@@ -466,12 +472,14 @@ function serializePromptEditorNode(
       return offset + lineOffsets[first]!.prefixLength;
     };
 
-    for (const segment of inner.offsetMapping) {
-      offsetMapping.push({
-        ...segment,
-        textFrom: blockStart + prefixedOffset(segment.textFrom),
-        textTo: blockStart + prefixedOffset(segment.textTo),
-      });
+    if (offsetMapping && innerOffsets) {
+      for (const segment of innerOffsets) {
+        offsetMapping.push({
+          ...segment,
+          textFrom: blockStart + prefixedOffset(segment.textFrom),
+          textTo: blockStart + prefixedOffset(segment.textTo),
+        });
+      }
     }
 
     for (const innerMention of inner.mentions) {
@@ -483,6 +491,7 @@ function serializePromptEditorNode(
     }
   };
 
+  // 변경되지 않은 문단의 본문을 재사용하고 현재 초안의 멘션 위치를 계산한다.
   const appendNode = (node: ProseMirrorNode, nodePosition: number) => {
     if (
       node.type.name === "text" ||
@@ -501,6 +510,17 @@ function serializePromptEditorNode(
 
     if (node.isBlock && node.type.name !== "doc") {
       appendBlockBoundary(false);
+      if (!offsetMapping && node.type.name === "paragraph") {
+        let paragraph = serializedParagraphs.get(node);
+        if (!paragraph) {
+          paragraph = serializePromptEditorNode(node, 0);
+          serializedParagraphs.set(node, paragraph);
+        }
+        const start = text.length;
+        text += paragraph.text;
+        for (const mention of paragraph.mentions) mentions.push(shiftMention(mention, start));
+        return;
+      }
       appendChildren(node, nodePosition);
       return;
     }
@@ -519,20 +539,22 @@ function serializePromptEditorNode(
 
   appendChildren(doc, rootPosition);
 
-  return { text, mentions, offsetMapping };
+  return { text, mentions };
 }
 
+// 본문과 멘션에 대응하는 편집기 위치표를 함께 읽는다.
 export function promptEditorSerializationFromDoc(
   doc: ProseMirrorNode,
 ): PromptEditorSerialization {
-  return serializePromptEditorNode(doc, 0);
+  const offsetMapping: PromptEditorOffsetSegment[] = [];
+  return { ...serializePromptEditorNode(doc, 0, offsetMapping), offsetMapping };
 }
 
+// 초안에 저장할 본문과 멘션을 읽는다.
 export function promptEditorValueFromDoc(
   doc: ProseMirrorNode,
 ): PromptEditorValue {
-  const { text, mentions } = promptEditorSerializationFromDoc(doc);
-  return { text, mentions };
+  return serializePromptEditorNode(doc, 0);
 }
 
 export function promptEditorValueFromSlice(

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getSchema } from "@tiptap/core";
 import { promptEditorExtensions } from "./prompt-editor-extensions";
 import { Node, Slice } from "@tiptap/pm/model";
-import { TextSelection } from "@tiptap/pm/state";
+import { EditorState, TextSelection } from "@tiptap/pm/state";
 import type { ComposerMention } from "@get-bb/plugin-sdk/app";
 import {
   promptEditorClipboardTextFromSlice,
@@ -49,6 +49,34 @@ describe("prompt editor serialization round-trip", () => {
     expect(promptEditorValueFromDoc(restored)).toEqual(promptEditorValueFromDoc(original));
     expect(promptEditorClipboardTextFromSlice(new Slice(restored.content, 0, 0), schema))
       .toBe(promptEditorClipboardTextFromSlice(new Slice(original.content, 0, 0), schema));
+  });
+
+  // 앞 문단을 사용자가 편집한 뒤 인용 안쪽에서 고른 문자와 멘션 위치를 지킨다.
+  it("keeps quote selection and mention offsets after editing a different restored paragraph", () => {
+    const body = Array.from({ length: 96 }, (_, index) => `본문 ${index}`).join("\n");
+    const text = body + "\n> 인용 @quote 보존\n\n후속 @thread";
+    const mentions: ComposerMention[] = ["@quote", "@thread"].map(label => ({
+      kind: "thread", threadId: "thr_" + label.slice(1), label,
+      from: text.indexOf(label), to: text.indexOf(label) + label.length,
+    }));
+    const doc = Node.fromJSON(schema, promptEditorDraftContentFromValue({ text, mentions }));
+    expect(promptEditorValueFromDoc(doc)).toEqual({ text, mentions });
+
+    const inserted = "앞 😀 ";
+    const edited = EditorState.create({ doc }).tr.insertText(inserted, 1).doc;
+    const shifted = mentions.map(mention => ({
+      ...mention, from: mention.from + inserted.length, to: mention.to + inserted.length,
+    }));
+    expect(promptEditorValueFromDoc(edited)).toEqual({ text: inserted + text, mentions: shifted });
+    const serialized = promptEditorSerializationFromDoc(edited);
+    expect(serialized.mentions).toEqual(shifted);
+    const quoteMention = serialized.offsetMapping.find(segment =>
+      segment.kind === "mention" && segment.textFrom === shifted[0]?.from,
+    );
+    expect(quoteMention).toBeDefined();
+    const selection = TextSelection.create(edited, quoteMention!.docFrom - 2, quoteMention!.docTo + 2);
+    const copied = promptEditorCopiedSlice(selection.content(), selection);
+    expect(promptEditorClipboardTextFromSlice(copied, schema)).toBe("용 @quote 보");
   });
 
   it.each([
