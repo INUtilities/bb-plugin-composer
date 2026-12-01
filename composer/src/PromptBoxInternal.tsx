@@ -1151,20 +1151,6 @@ export function PromptBoxInternal({
     observer.observe(formElement);
     return () => observer.disconnect();
   }, [maxHeight, fluid]);
-  useLayoutEffect(() => {
-    const formElement = formRef.current;
-    if (!formElement) return;
-    if (compactPlaceholder === undefined) {
-      formElement.style.removeProperty(
-        "--promptbox-container-compact-placeholder",
-      );
-      return;
-    }
-    formElement.style.setProperty(
-      "--promptbox-container-compact-placeholder",
-      JSON.stringify(compactPlaceholder),
-    );
-  }, [compactPlaceholder]);
   const editorRef = useRef<Editor | null>(null);
   const pasteWithoutFormattingRef = useRef(false);
   const editorScrollContainerRef = useRef<HTMLDivElement>(null);
@@ -1175,6 +1161,7 @@ export function PromptBoxInternal({
   const valueRef = useRef(value);
   const mentionRangesRef = useRef<readonly ComposerMention[]>(mentionRanges);
   const placeholderRef = useRef(placeholder);
+  const compactPlaceholderRef = useRef(compactPlaceholder);
   const skipEditorChangeRef = useRef(false);
   const lastSyncedEditorValueRef = useRef<PromptEditorValueKey | null>(null);
   const triggerKeyRef = useRef("");
@@ -1764,6 +1751,7 @@ export function PromptBoxInternal({
     () => [
       ...promptEditorExtensions({
         getPlaceholder: () => placeholderRef.current,
+        getCompactPlaceholder: () => compactPlaceholderRef.current,
         getDecorationSources: () => decorationSourcesRef.current,
       }),
       createPromptThreadLinkPasteExtension({
@@ -2231,6 +2219,16 @@ export function PromptBoxInternal({
     focusEditorAtEnd(editor);
     scheduleRevealEditorSelection();
   }, [editor, isPointerCoarse, scheduleRevealEditorSelection]);
+
+  // 이미 표시 중인 빈 문단의 접힌 안내 문구를 갱신한다.
+  useLayoutEffect(() => {
+    if (compactPlaceholderRef.current === compactPlaceholder) return;
+    compactPlaceholderRef.current = compactPlaceholder;
+    if (!editor || placeholderRef.current !== effectivePlaceholder) return;
+    if (editor.view.dom.firstElementChild?.classList.contains("is-editor-empty")) {
+      editor.view.dispatch(editor.state.tr);
+    }
+  }, [compactPlaceholder, editor, effectivePlaceholder]);
 
   useLayoutEffect(() => {
     placeholderRef.current = effectivePlaceholder;

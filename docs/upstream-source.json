@@ -37,7 +37,7 @@
     {
       "source": "composer/FluidComposer.options.test.tsx",
       "destination": "composer/FluidComposer.options.test.tsx",
-      "sha256": "b5eec0f9b24e52edf0b5758f699ef04b3a89ef9d06d15902cee3edccaeb02446",
+      "sha256": "274cc92ed22274fe03b59579306823f6bb51acdf07bbb649f8fed9741b734cfd",
       "sourceSha256": "3fd05c1804ff9a108eab7c3352d783a62ddf0f4dfda4bb94112c46e1b96f8eb6",
       "integrationOverlay": true
     },
@@ -301,7 +301,7 @@
     {
       "source": "composer/src/PromptBoxInternal.tsx",
       "destination": "composer/src/PromptBoxInternal.tsx",
-      "sha256": "7b1e377a87149de573b2a980525f96df7140306fbbb627f7b5430f66bb1b4717",
+      "sha256": "6f4af9536474bfa139bb51048adb7a5641b09ab1c837692c7771862f170f0a8b",
       "sourceSha256": "fa3b85470e5b81c2e16800a4136bb46d666987bba1a19c8112e8b021d0f51111",
       "integrationOverlay": true
     },
@@ -386,7 +386,7 @@
     {
       "source": "composer/src/editor/prompt-editor-extensions.ts",
       "destination": "composer/src/editor/prompt-editor-extensions.ts",
-      "sha256": "33b2647f3a148b4a8b51a3aea957725648e919c9d1bfba0fa69c55622a6dca1d",
+      "sha256": "f66f96dd3d6f62f340f824fcd1cbd1a490a36e20befcbcb74b2b33ba97185d09",
       "sourceSha256": "16e93cbcb38e31f4da6d3241316e1be5035581969572db6bb5c37383939c27ce"
     },
     {

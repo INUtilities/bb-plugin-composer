@@ -17,10 +17,14 @@ import { PromptMentionExtension } from "./prompt-mention-extension";
 
 interface PromptEditorExtensionsOptions extends PromptDecorationExtensionOptions {
   getPlaceholder: () => string;
+  getCompactPlaceholder?: () => string | undefined;
 }
 
 // 안내 문구에 필요한 첫 문단만 확인해 긴 초안의 화면 좌표를 읽지 않는다.
-function promptPlaceholder(getPlaceholder: () => string) {
+function promptPlaceholder(
+  getPlaceholder: PromptEditorExtensionsOptions["getPlaceholder"],
+  getCompactPlaceholder: PromptEditorExtensionsOptions["getCompactPlaceholder"],
+) {
   return Extension.create({
     name: "placeholder",
     // 편집 가능한 빈 문서의 첫 문단에 기존 안내 문구 속성을 붙인다.
@@ -28,15 +32,19 @@ function promptPlaceholder(getPlaceholder: () => string) {
       const editor = this.editor;
       return [new Plugin({
         props: {
-          // 현재 문단에 표시할 안내 문구를 문서 상태만으로 결정한다.
+          // 빈 첫 문단에만 열린 상태와 접힌 상태의 안내 문구를 적용한다.
           decorations({ doc, selection }) {
             const first = doc.firstChild;
             if (!editor.isEditable || !first || first.type.name !== "paragraph" ||
               first.content.size > 0 || selection.anchor >= first.nodeSize ||
               (doc.childCount > 1 && !isNodeEmpty(doc))) return null;
+            const compactPlaceholder = getCompactPlaceholder?.();
             return DecorationSet.create(doc, [Decoration.node(0, first.nodeSize, {
               class: "is-empty is-editor-empty",
               "data-placeholder": getPlaceholder(),
+              ...(compactPlaceholder === undefined ? {} : {
+                style: `--promptbox-container-compact-placeholder:${JSON.stringify(compactPlaceholder)}`,
+              }),
             })]);
           },
         },
@@ -48,6 +56,7 @@ function promptPlaceholder(getPlaceholder: () => string) {
 // 일반 본문과 멘션을 처리하는 컴포저 편집 확장을 구성한다.
 export function promptEditorExtensions({
   getPlaceholder,
+  getCompactPlaceholder,
   getDecorationSources,
   onRuleError,
 }: PromptEditorExtensionsOptions): AnyExtension[] {
@@ -59,7 +68,7 @@ export function promptEditorExtensions({
     Paragraph,
     Text,
     TrailingNode,
-    promptPlaceholder(getPlaceholder),
+    promptPlaceholder(getPlaceholder, getCompactPlaceholder),
     PromptMentionExtension,
     PromptDecorationExtension.configure({
       ...(getDecorationSources !== undefined ? { getDecorationSources } : {}),

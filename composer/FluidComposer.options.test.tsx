@@ -87,6 +87,53 @@ it('keeps the native footer visible for a blank phone thread without focusing it
  } finally {v.unmount();}
 });
 
+// 같은 편집기에서 접힘을 전환하고 빈 문단의 안내 문구와 본문을 확인한다.
+it.each([true, false])('keeps the compact placeholder on the empty paragraph (fluid: %s)', async (fluid) => {
+ const {v, renderer}=mount();
+ const expandedPlaceholder='Write a reply';
+ const quotedPlaceholder='Write a "reply"\nnext line';
+ const placeholderProperty='--promptbox-container-compact-placeholder';
+ let compact: typeof renderer.input.compact;
+ // 호스트가 접힘 설정을 바꿀 때 같은 Composer를 유지한다.
+ function TestComposer() {
+  return <PromptBoxInternal {...renderer.input} placeholder={expandedPlaceholder} compact={compact} fluid={fluid}/>;
+ }
+ try {
+  await v.setComposerText('');
+  v.rerender(<TestComposer/>);
+  const editor=await screen.findByRole('textbox');
+  const form=editor.closest('form')!;
+  const firstParagraph=()=>editor.querySelector<HTMLElement>('p.is-editor-empty:first-child');
+  expect(firstParagraph()?.style.getPropertyValue(placeholderProperty)).toBe('');
+  expect(editor.getAttribute('aria-label')).toBe(expandedPlaceholder);
+
+  compact={when:'always',placeholder:''};
+  v.rerender(<TestComposer/>);
+  expect(firstParagraph()?.style.getPropertyValue(placeholderProperty)).toBe('""');
+  expect(editor.getAttribute('aria-label')).toBe(fluid?expandedPlaceholder:'');
+
+  compact={when:'always',placeholder:quotedPlaceholder};
+  v.rerender(<TestComposer/>);
+  expect(firstParagraph()?.style.getPropertyValue(placeholderProperty)).toBe(JSON.stringify(quotedPlaceholder));
+  expect(editor.getAttribute('aria-label')).toBe(fluid?expandedPlaceholder:quotedPlaceholder);
+  expect(form.style.getPropertyValue(placeholderProperty)).toBe('');
+
+  const text=Array.from({length:300},(_,index)=>`본문 ${index}`).join('\n');
+  await v.setComposerText(text);
+  expect(firstParagraph()).toBeNull();
+  compact=undefined;
+  v.rerender(<TestComposer/>);
+  expect(screen.getByRole('textbox')).toBe(editor);
+  expect(v.inspection.composer.text).toBe(text);
+  expect(editor.getAttribute('aria-label')).toBe(expandedPlaceholder);
+  expect(firstParagraph()).toBeNull();
+
+  await v.setComposerText('');
+  expect(firstParagraph()?.style.getPropertyValue(placeholderProperty)).toBe('');
+  expect(firstParagraph()?.getAttribute('data-placeholder')).toBe(expandedPlaceholder);
+ } finally {v.unmount();}
+});
+
 it.each(['send', 'queue', 'steer'] as const)('keeps the paper-plane glyph while dispatching %s', async kind => {
  const {v, renderer, run, TestComposer}=mount();
  try {
