@@ -58,14 +58,14 @@
     {
       "source": "composer/FluidComposerBody.test.tsx",
       "destination": "composer/FluidComposerBody.test.tsx",
-      "sha256": "4e4b4e592f314a43fb2817c0d94b79a61fa0cc8f68b8c39cd3b5d0a86a7a5232",
+      "sha256": "d4a884d8d30738d0666c7b77179a4be2fbc041b9d94c3edee2abb029493bfb42",
       "sourceSha256": "100675e790bdf672401a542f5ddfcac89336cc515d63b880f85f9978fc8736ba",
       "integrationOverlay": true
     },
     {
       "source": "composer/FluidComposerBody.tsx",
       "destination": "composer/FluidComposerBody.tsx",
-      "sha256": "a4611d465363b34fdf08104c1b4ba2ad9174bf21c3912ea4321c8d65831be1ac",
+      "sha256": "8cb2db5f0774ed952d2fa3e7e5c4f8eec4fee9862dd1b7d1e21151bd0241da97",
       "sourceSha256": "c197522d8ac0c0c00c1905412f422ff8d7a651c1d97b2e8f50cd94afbb331632",
       "integrationOverlay": true
     },
@@ -301,7 +301,7 @@
     {
       "source": "composer/src/PromptBoxInternal.tsx",
       "destination": "composer/src/PromptBoxInternal.tsx",
-      "sha256": "f37c9c483badd52b4fe2f89a3d98cd94188d004ddc380f6a111be9911b629044",
+      "sha256": "7f589de538b5c759772885fe4ab9eccb573c211c9e04c2edfbff9f48c45ab5e5",
       "sourceSha256": "fa3b85470e5b81c2e16800a4136bb46d666987bba1a19c8112e8b021d0f51111",
       "integrationOverlay": true
     },

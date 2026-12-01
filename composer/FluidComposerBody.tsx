@@ -6,8 +6,23 @@ import { EASE } from '../lib/motion';
 import { bindFluidPillRow, FLUID_COMPOSER, fluidOptionCloseDuration } from '../lib/fluid-options-motion';
 import { bindComposerScrollBoundary } from '../lib/composer-scroll-boundary';
 
+// 인용 표식과 구분되는 공백 없는 일반 텍스트를 확인한다.
+function isBodyText(node: Node | null) {
+  return node?.nodeType === Node.TEXT_NODE && !!node.textContent?.trim();
+}
+
+// 실제 본문 두 줄이 이미 있는 편집기의 폭을 구조로 확인한다.
+function hasStableMultilineBody(input: HTMLElement) {
+  const last = input.lastElementChild;
+  const previous = last?.previousElementSibling ?? null;
+  if (last?.tagName === 'P' && previous?.tagName === 'P' &&
+    isBodyText(last.firstChild) && isBodyText(previous.firstChild)) return true;
+  const lineBreak = input.querySelector(':scope > p > br:not(.ProseMirror-trailingBreak, [data-promptbox-quote-source])');
+  return lineBreak !== null && isBodyText(lineBreak.previousSibling) && isBodyText(lineBreak.nextSibling);
+}
+
 // 입력 높이와 모서리를 유지하고 옵션 필을 입력창 위에 독립적으로 표시한다.
-export function FluidComposerBody({ editor, options, actions, attachments, voice, voiceMode = false, decoration, auxiliary, panel, panelOpen = false, discardPanel = false, toggle, draftText, draftEditVersion = 0, editorReady = true, phone = false }: {
+export function FluidComposerBody({ editor, options, actions, attachments, voice, voiceMode = false, decoration, auxiliary, panel, panelOpen = false, discardPanel = false, toggle, draftText, draftEditVersion = 0, editorReady = true, trailingQuoteStart, phone = false }: {
   editor: ReactNode;
   options: ReactNode;
   actions: ReactNode;
@@ -23,6 +38,7 @@ export function FluidComposerBody({ editor, options, actions, attachments, voice
   draftText?: string;
   draftEditVersion?: number;
   editorReady?: boolean;
+  trailingQuoteStart?: number;
   phone?: boolean;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
@@ -73,14 +89,16 @@ export function FluidComposerBody({ editor, options, actions, attachments, voice
     return { x: box.x - frame.x, y: box.y - frame.y };
   };
   const previousVoiceMode = useRef(voiceMode);
-  const layoutProbe = useRef((_beforeInput?: { x: number; y: number }) => {});
+  const layoutProbe = useRef((_beforeInput?: { x: number; y: number }, _appendedQuote?: boolean) => {});
   // 입력 전 위치를 사용해 원격의 첫 프레임 보정과 현재 높이 곡선을 함께 유지한다.
-  layoutProbe.current = beforeInput => {
+  layoutProbe.current = (beforeInput, appendedQuote) => {
     traceComposerInput(viewport.current, 'layoutProbe.enter', {composing:composing.current});
     if (voiceMode) return;
     if (viewport.current?.closest('[data-bb-chat-ui-slot-open]')) return;
     const input = editorColumn.current?.querySelector<HTMLElement>('[data-bb-chat-ui-voice-transcript], .ProseMirror');
     if (!input || !row.current || !optionColumn.current || !actionColumn.current || !editorColumn.current || !content.current) return;
+    // 인용만 추가한 첫 commit에서는 이전 문단의 폭을 다시 읽지 않는다.
+    if (appendedQuote && hasStableMultilineBody(input)) return;
     if (!draftText && previousVoiceMode.current === voiceMode) actionPosition.current = readActionPosition(actionColumn.current);
     const next = voiceMode || needsFullWidthComposer(row.current, input, optionColumn.current, actionColumn.current);
     traceComposerInput(viewport.current, 'layoutProbe.result', {composing:composing.current, needsFullWidth:next});
@@ -191,10 +209,14 @@ export function FluidComposerBody({ editor, options, actions, attachments, voice
       viewport.current?.ownerDocument.defaultView?.cancelAnimationFrame(layoutFrame.current);
       layoutFrame.current = null;
     }
-    const beforeInput = previousDraft.current.text !== draftText ? inputPosition.current : null;
+    const previousText = previousDraft.current.text;
+    const beforeInput = previousText !== draftText ? inputPosition.current : null;
     inputPosition.current = null;
-    layoutProbe.current(beforeInput ?? undefined);
-  }, [draftText, editorReady, panelOpen, voiceMode]);
+    const appendedQuote = editorReady && multilineRef.current && previousText !== undefined &&
+      trailingQuoteStart === previousText.length + 2 && draftText !== undefined &&
+      draftText.startsWith(previousText) && draftText.slice(previousText.length, trailingQuoteStart) === '\n\n';
+    layoutProbe.current(beforeInput ?? undefined, appendedQuote);
+  }, [draftText, editorReady, panelOpen, trailingQuoteStart, voiceMode]);
   // 호스트 초안의 편집기 DOM 반영은 commit 뒤일 수 있으므로 기존 예약 프레임으로 한 번 더 맞춘다.
   useEffect(scheduleLayout, [draftText, editorReady, voiceMode, scheduleLayout]);
   useLayoutEffect(() => {

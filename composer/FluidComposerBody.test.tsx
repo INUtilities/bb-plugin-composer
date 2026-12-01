@@ -26,6 +26,50 @@ it('rechecks a host draft after the editor commits without a row resize',()=>{
  const view=render(draw('첫 줄\n다음 줄'));
  try{act(()=>vi.advanceTimersByTime(20));expect(view.container.querySelector('[data-bb-chat-ui-fluid-row]')?.getAttribute('data-multiline')).toBe('true');const editor=view.container.querySelector('.ProseMirror');view.rerender(draw('짧게'));act(()=>vi.advanceTimersByTime(20));expect(view.container.querySelector('[data-bb-chat-ui-fluid-row]')?.getAttribute('data-multiline')).toBe('false');expect(view.container.querySelector('.ProseMirror')).toBe(editor);}finally{view.unmount();bounds.mockRestore();}
 });
+// 펼친 본문에 인용만 붙이면 이전 DOM의 폭을 건너뛰고 폰과 폭 변경의 판정을 유지한다.
+it.each([false, true])('keeps expanded body and rechecks new width after an appended quote on phone=%s', phone => {
+ let rowWidth = 420;
+ let widthReads = 0;
+ let onRowResize = () => {};
+ vi.stubGlobal('ResizeObserver', class {
+  readonly notify: () => void;
+  constructor(notify: () => void) { this.notify = notify; }
+  observe(element: HTMLElement) {
+   if (element.hasAttribute('data-bb-chat-ui-fluid-row')) onRowResize = this.notify;
+  }
+  disconnect() {}
+ });
+ const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function(this: HTMLElement) {
+  if (this.hasAttribute('data-bb-chat-ui-fluid-row')) widthReads++;
+  return { left: 0, top: 0, width: rowWidth, height: 48 } as DOMRect;
+ });
+ const body = '첫 본문\n다음 본문';
+ // 인용을 추가해도 이미 두 줄인 일반 문단은 그대로 표시한다.
+ const draw = (quote = false) => <FluidComposerBody phone={phone}
+  draftText={quote ? `${body}\n\nA quote` : body} trailingQuoteStart={quote ? body.length + 2 : undefined}
+  editor={<div className="ProseMirror" style={{ lineHeight: '24px' }}><p><br data-promptbox-quote-source="spacing"/>첫 본문<br/>다음 본문</p></div>}
+  options={<button>옵션</button>} actions={<button>전송</button>}
+  attachments={quote ? <button>A quote</button> : null} />;
+ const view = render(draw());
+ const row = view.container.querySelector('[data-bb-chat-ui-fluid-row]');
+ try {
+  act(() => vi.advanceTimersByTime(20));
+  const measured = widthReads;
+  view.rerender(draw(true));
+  expect(widthReads).toBe(measured);
+  expect(row?.getAttribute('data-multiline')).toBe('true');
+  expect(view.getByRole('button', { name: 'A quote' })).toBeTruthy();
+  act(() => vi.advanceTimersByTime(20));
+  expect(widthReads).toBe(measured + 1);
+  rowWidth = 260;
+  act(() => { onRowResize(); vi.advanceTimersByTime(20); });
+  expect(widthReads).toBe(measured + 2);
+  expect(row?.getAttribute('data-multiline')).toBe('true');
+ } finally {
+  view.unmount();
+  bounds.mockRestore();
+ }
+});
 // 가로 이동이 클 때도 글을 clip 밖으로 튕기지 않고 후속 입력을 바로 받는다.
 it.each([[52,FLUID_COMPOSER_INPUT_EASING],[252,EASE.out]] as const)('keeps the height curve and releases the moving caret from x=%i',(startX,growEase)=>{
  let lines=1;

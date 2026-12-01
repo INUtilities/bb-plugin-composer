@@ -4,6 +4,7 @@ import { FluidVoiceControl } from "../FluidVoiceControl";
 import { FluidVoiceWaveform } from "../FluidVoiceWaveform";
 import { FLUID_COMPOSER_MORPH_MS } from "../../lib/fluid-composer-height";
 import { EASE } from "../../lib/motion";
+import { EXPLICIT_QUOTE_PROVIDER } from "../../lib/explicit-quotes";
 import { IDLE_HOLD_VOICE, holdVoiceIsActive, type HoldVoiceSnapshot } from "../../lib/hold-voice";
 import { EMPTY_VOICE_PREVIEW } from "../../lib/live-voice-preview";
 import { FluidComposerBody } from "../FluidComposerBody";
@@ -3465,6 +3466,9 @@ export function PromptBoxInternal({
     blurPromptEditor(editorRef.current);
     setFluidOptionsOpen(true);
   };
+  const lastMention = mentionRanges.at(-1);
+  const trailingQuoteStart = lastMention?.kind === "plugin" && lastMention.pluginId === "composer" &&
+    lastMention.provider === EXPLICIT_QUOTE_PROVIDER && lastMention.to === value.length ? lastMention.from : undefined;
   if (fluid) return (
     <form ref={formRef} data-bb-chat-ui-fluid-composer="" data-bb-composer-device={device} data-bb-chat-ui-fluid-view="input" data-promptbox-voice-active={voiceInteractionActive ? "" : undefined}
       data-bb-chat-ui-fluid-voice-only={fluidVoiceActive || undefined}
@@ -3488,6 +3492,7 @@ export function PromptBoxInternal({
         decoration={fluidVoiceWave || voiceWavePresent ? <FluidVoiceWaveform appearance="glow" indicator="bars"
           stream={fluidVoiceWave ? fluidVoiceStream : null} exiting={!fluidVoiceWave} onExited={removeVoiceWave}/> : null}
         draftText={value} draftEditVersion={draftEditVersion.current} editorReady={editor !== null}
+        trailingQuoteStart={trailingQuoteStart}
         toggle={<FluidComposerToggle open={fluidOptionsOpen}
           disabled={composerInputLocked || isSubmitting || showVoiceActionGroup || fluidVoiceActive || picker.open}
           onClick={() => { if (fluidOptionsOpen) closeFluidOptions(); else openFluidOptions(); }}/>}
