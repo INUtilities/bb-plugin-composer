@@ -7,7 +7,7 @@ import { bindFluidPillRow, FLUID_COMPOSER, fluidOptionCloseDuration } from '../l
 import { bindComposerScrollBoundary } from '../lib/composer-scroll-boundary';
 
 // 입력 높이와 모서리를 유지하고 옵션 필을 입력창 위에 독립적으로 표시한다.
-export function FluidComposerBody({ editor, options, actions, attachments, voice, voiceMode = false, decoration, auxiliary, panel, panelOpen = false, discardPanel = false, toggle, draftText, draftEditVersion = 0, editorReady = true, phone = false }: {
+export function FluidComposerBody({ editor, options, actions, attachments, voice, voiceMode = false, decoration, auxiliary, panel, panelOpen = false, discardPanel = false, toggle, draftText, draftEditVersion = 0, editorReady = true, initialMultiline = false, phone = false }: {
   editor: ReactNode;
   options: ReactNode;
   actions: ReactNode;
@@ -23,14 +23,16 @@ export function FluidComposerBody({ editor, options, actions, attachments, voice
   draftText?: string;
   draftEditVersion?: number;
   editorReady?: boolean;
+  initialMultiline?: boolean;
   phone?: boolean;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const syncHeight = useRef<() => void>(() => {});
+  const measuredMultiline = useRef(initialMultiline);
   const row = useRef<HTMLDivElement>(null), editorColumn = useRef<HTMLDivElement>(null);
   const optionColumn = useRef<HTMLDivElement>(null), actionColumn = useRef<HTMLDivElement>(null);
-  const [multiline, setMultiline] = useState(false);
+  const [multiline, setMultiline] = useState(initialMultiline);
   const [panelPresent, setPanelPresent] = useState(panelOpen);
   const panelLayer = useRef<HTMLDivElement>(null);
   const showPanel = !discardPanel && (panelOpen || panelPresent);
@@ -55,7 +57,8 @@ export function FluidComposerBody({ editor, options, actions, attachments, voice
     reduce(); motion.addEventListener('change', reduce);
     return () => { win.clearTimeout(timer); motion.removeEventListener('change', reduce); };
   }, [panelOpen, panelPresent, discardPanel]);
-  const multilineRef = useRef(false), layoutFrame = useRef<number | null>(null);
+  const multilineRef = useRef(initialMultiline), layoutFrame = useRef<number | null>(null);
+  const checkingRestoredLayout = useRef(initialMultiline);
   const composing = useRef(false);
   // iPhone 한글은 composition 없이 삭제→삽입으로도 조합한다. 중간 초안은 접힘에 쓰지 않는다.
   const nativeDeletePending = useRef(false);
@@ -81,6 +84,11 @@ export function FluidComposerBody({ editor, options, actions, attachments, voice
     if (viewport.current?.closest('[data-bb-chat-ui-slot-open]')) return;
     const input = editorColumn.current?.querySelector<HTMLElement>('[data-bb-chat-ui-voice-transcript], .ProseMirror');
     if (!input || !row.current || !optionColumn.current || !actionColumn.current || !editorColumn.current || !content.current) return;
+    if (editorReady && checkingRestoredLayout.current) {
+      checkingRestoredLayout.current = false;
+      // 복원한 본문 문단을 DOM에서 확인하면 첫 너비를 브라우저에 다시 묻지 않는다.
+      if (multilineRef.current && input.childElementCount > 1) return;
+    }
     if (!draftText && previousVoiceMode.current === voiceMode) actionPosition.current = readActionPosition(actionColumn.current);
     const next = voiceMode || needsFullWidthComposer(row.current, input, optionColumn.current, actionColumn.current);
     traceComposerInput(viewport.current, 'layoutProbe.result', {composing:composing.current, needsFullWidth:next});
@@ -228,8 +236,11 @@ export function FluidComposerBody({ editor, options, actions, attachments, voice
   }, [draftText, draftEditVersion, voiceMode]);
   // 같은 입력 노드의 가로 위치를 큰 펼침과 빠른 접힘에 맞춰 보정한다.
   useLayoutEffect(() => {
-    // 여러 줄 commit의 첫 paint부터 목표 높이를 적용하고 기존 전환은 유지한다.
-    syncHeight.current();
+    // 첫 높이는 바인딩에서 읽고, 열 배치가 바뀔 때만 다시 읽는다.
+    if (measuredMultiline.current !== multiline) {
+      measuredMultiline.current = multiline;
+      syncHeight.current();
+    }
     const previous = previousPosition.current, column = editorColumn.current;
     previousPosition.current = null;
     if (!previous || !column?.animate || column.ownerDocument.defaultView!.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
