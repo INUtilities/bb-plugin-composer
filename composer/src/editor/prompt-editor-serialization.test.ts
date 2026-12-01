@@ -8,6 +8,7 @@ import {
   promptEditorClipboardTextFromSlice,
   promptEditorContentFromValue,
   promptEditorCopiedSlice,
+  promptEditorDraftContentFromValue,
   promptEditorInlineContentFromValue,
   promptEditorSerializationFromDoc,
   promptEditorValueFromDoc,
@@ -22,6 +23,34 @@ function roundTrip(value: PromptEditorValue): PromptEditorValue {
 }
 
 describe("prompt editor serialization round-trip", () => {
+  // 긴 초안을 나눠 복원해도 인용, 빈 줄, 멘션과 복사한 문자를 보존한다.
+  it("preserves quote blocks and text when restoring a long draft", () => {
+    const quote = "> 인용 😀\n>\n> 두 번째 줄\n\n";
+    const body = Array.from({ length: 300 }, (_, index) =>
+      index % 15 === 0 ? "" : `한글 😀 ${index}`,
+    ).join("\n");
+    const prefix = `${quote}${body}\n`;
+    const label = "@thread";
+    const value: PromptEditorValue = {
+      text: `${prefix}${label}\n\n`,
+      mentions: [{
+        kind: "thread",
+        threadId: "thr_123",
+        label,
+        from: prefix.length,
+        to: prefix.length + label.length,
+      }],
+    };
+    const original = Node.fromJSON(schema, promptEditorContentFromValue(value));
+    const restored = Node.fromJSON(schema, promptEditorDraftContentFromValue(value));
+    expect(original.firstChild?.type.name).toBe("blockquote");
+    expect(restored.firstChild?.toJSON()).toEqual(original.firstChild?.toJSON());
+    expect(restored.childCount).toBeGreaterThan(original.childCount);
+    expect(promptEditorValueFromDoc(restored)).toEqual(promptEditorValueFromDoc(original));
+    expect(promptEditorClipboardTextFromSlice(new Slice(restored.content, 0, 0), schema))
+      .toBe(promptEditorClipboardTextFromSlice(new Slice(original.content, 0, 0), schema));
+  });
+
   it.each([
     "hello there\nsecond line",
     "# Title\n- **bold**\n- _italic_\n1. `code`",

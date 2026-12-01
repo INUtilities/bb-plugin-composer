@@ -301,7 +301,7 @@
     {
       "source": "composer/src/PromptBoxInternal.tsx",
       "destination": "composer/src/PromptBoxInternal.tsx",
-      "sha256": "7b1e377a87149de573b2a980525f96df7140306fbbb627f7b5430f66bb1b4717",
+      "sha256": "0048efa2ab9164e67c46ab499028ee55e33fb09b5e69e5c227e8f06913f6bce4",
       "sourceSha256": "fa3b85470e5b81c2e16800a4136bb46d666987bba1a19c8112e8b021d0f51111",
       "integrationOverlay": true
     },
@@ -404,13 +404,13 @@
     {
       "source": "composer/src/editor/prompt-editor-serialization.test.ts",
       "destination": "composer/src/editor/prompt-editor-serialization.test.ts",
-      "sha256": "23c99097efb6761995d13cef901f10d520e9741acba24e399d84927972f9f4e1",
+      "sha256": "1604914ec8625587dc327ff542e13f277cd227655d964066dc98e1e7acd4e116",
       "sourceSha256": "354353a0a9bfe4348a5fab62fafeeafdb77cb1a5c14b30727a4528e456179f69"
     },
     {
       "source": "composer/src/editor/prompt-editor-serialization.ts",
       "destination": "composer/src/editor/prompt-editor-serialization.ts",
-      "sha256": "d366d9a428d670bf0f137c61eac1c516e9b7cf96ffc467555690376a649f01a8",
+      "sha256": "fdc6c6d6c08a75dfdd19a8823431f0edb22c48f9dd09f629792e28e3db082938",
       "sourceSha256": "633f2cee9ab61c3e576defcfde45db23c4b62e1fc74ab78bcf318862b32a5928"
     },
     {

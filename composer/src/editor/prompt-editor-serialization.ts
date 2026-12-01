@@ -67,6 +67,7 @@ export function parsePromptEditorMentionAttrs(
 
 const WORD_CHARACTER_AT_START = /^[\p{L}\p{N}]/u;
 const WORD_CHARACTER_AT_END = /[\p{L}\p{N}]$/u;
+const DRAFT_PARAGRAPH_LINE_LIMIT = 128;
 
 function needsMentionSeparator(
   previous: ProseMirrorNode | null,
@@ -291,6 +292,40 @@ export function promptEditorContentFromValue(
     blocks.push({ type: "paragraph", content: [] });
   }
 
+  return { type: "doc", content: blocks };
+}
+
+// 저장된 장문 초안의 일반 문단을 나눠 입력할 때 다시 읽는 범위를 줄인다.
+export function promptEditorDraftContentFromValue(
+  value: PromptEditorContentValue,
+): JSONContent {
+  const draft = promptEditorContentFromValue(value);
+  const blocks: JSONContent[] = [];
+  for (const block of draft.content ?? []) {
+    const inline = block.content;
+    if (block.type !== "paragraph" || !inline || inline.length <= DRAFT_PARAGRAPH_LINE_LIMIT) {
+      blocks.push(block);
+      continue;
+    }
+
+    let start = 0;
+    let breaks = 0;
+    for (let index = 1; index < inline.length - 1; index += 1) {
+      if (inline[index]?.type !== "hardBreak") continue;
+      breaks += 1;
+      if (breaks < DRAFT_PARAGRAPH_LINE_LIMIT) continue;
+      const before = inline[index - 1];
+      const after = inline[index + 1];
+      if (
+        before?.type !== "text" || !before.text?.trim() ||
+        after?.type !== "text" || !after.text?.trim()
+      ) continue;
+      blocks.push({ type: "paragraph", content: inline.slice(start, index) });
+      start = index + 1;
+      breaks = 0;
+    }
+    blocks.push(start === 0 ? block : { type: "paragraph", content: inline.slice(start) });
+  }
   return { type: "doc", content: blocks };
 }
 

@@ -123,6 +123,7 @@ import {
   promptEditorClipboardTextFromSlice,
   promptEditorContentFromValue,
   promptEditorCopiedSlice,
+  promptEditorDraftContentFromValue,
   promptEditorInlineContentFromValue,
   promptEditorValueFromDoc,
   promptEditorValueFromSlice,
@@ -1788,7 +1789,7 @@ export function PromptBoxInternal({
     };
     return {
       value: initialValue,
-      content: promptEditorContentFromValue(initialValue),
+      content: promptEditorDraftContentFromValue(initialValue),
     };
     // oxlint-disable-next-line react/exhaustive-deps -- value/mentionRanges are read once per editor instance on purpose (see above).
   }, []);
@@ -2301,7 +2302,7 @@ export function PromptBoxInternal({
     try {
       skipEditorChangeRef.current = true;
       cancelPromptThreadLinkPaste(editor);
-      editor.commands.setContent(promptEditorContentFromValue(nextValue));
+      editor.commands.setContent(promptEditorDraftContentFromValue(nextValue));
       lastSyncedEditorValueRef.current = nextValue;
     } finally {
       skipEditorChangeRef.current = false;
