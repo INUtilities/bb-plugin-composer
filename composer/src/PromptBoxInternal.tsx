@@ -1942,38 +1942,11 @@ export function PromptBoxInternal({
           if (event.key === "Enter") pendingPhoneEnterDocRef.current = null;
           return handleEditorKeyDownRef.current(event);
         },
-        // 일반 붙여넣기와 실제 HTML 인용을 평문 초안으로 보존한다.
+        // 완료된 첨부 경로를 먼저 처리하고 편집기에 삽입할 때만 HTML을 해석한다.
         handlePaste: (view, event, slice) => {
           const skipThreadLinks = pasteWithoutFormattingRef.current;
           pasteWithoutFormattingRef.current = false;
           const html = event.clipboardData?.getData("text/html") ?? "";
-          const parseLink: ThreadLinkParser = (url) =>
-            rendererRef.current.threadLinks.parse(url);
-          const richClipboard = html.trim()
-            ? promptEditorValueFromRichHtml(html, parseLink)
-            : null;
-          const threadLinkMetadata = (pastedValue: PromptEditorValue) => {
-            const links = richClipboard?.threadLinks ?? [];
-            if (!links.some((link) => link.literal))
-              return { skip: skipThreadLinks };
-            const pastedLinks = findPastedThreadLinkCandidates({
-              text: pastedValue.text,
-              parseLink,
-            });
-            if (
-              pastedLinks.length !== links.length ||
-              pastedLinks.some(
-                (link, index) => link.text !== links[index]?.text,
-              )
-            )
-              return { skip: true };
-            return {
-              skip: skipThreadLinks,
-              literalLinkIndexes: links.flatMap((link, index) =>
-                link.literal ? [index] : [],
-              ),
-            };
-          };
           const attachFiles = onAttachFilesRef.current;
           const clipboardItems = Array.from(event.clipboardData?.items ?? []);
           const pastedFiles = clipboardItems
@@ -2063,6 +2036,36 @@ export function PromptBoxInternal({
             view.focus();
             return true;
           }
+
+          // 인라인 붙여넣기의 스레드 링크는 현재 렌더러가 해석한다.
+          const parseLink: ThreadLinkParser = (url) =>
+            rendererRef.current.threadLinks.parse(url);
+          const richClipboard = html.trim()
+            ? promptEditorValueFromRichHtml(html, parseLink)
+            : null;
+          // 인라인 삽입 시 원문 그대로 남겨야 하는 링크를 표시한다.
+          const threadLinkMetadata = (pastedValue: PromptEditorValue) => {
+            const links = richClipboard?.threadLinks ?? [];
+            if (!links.some((link) => link.literal))
+              return { skip: skipThreadLinks };
+            const pastedLinks = findPastedThreadLinkCandidates({
+              text: pastedValue.text,
+              parseLink,
+            });
+            if (
+              pastedLinks.length !== links.length ||
+              pastedLinks.some(
+                (link, index) => link.text !== links[index]?.text,
+              )
+            )
+              return { skip: true };
+            return {
+              skip: skipThreadLinks,
+              literalLinkIndexes: links.flatMap((link, index) =>
+                link.literal ? [index] : [],
+              ),
+            };
+          };
 
           if (promptEditorSliceHasBlockquote(slice)) {
             event.preventDefault();
