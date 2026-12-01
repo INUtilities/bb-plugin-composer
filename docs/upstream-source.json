@@ -368,7 +368,7 @@
     {
       "source": "composer/src/editor/prompt-decoration-extension.ts",
       "destination": "composer/src/editor/prompt-decoration-extension.ts",
-      "sha256": "6ae5ee1f7777a7900ecdc54bdbfa461b283cf7ffb716aca1f3c89e6fccd65a74",
+      "sha256": "ebdf1fbb9a30ac4a262bdf878e9cf110ff759d65db5c0b9cbcdbe945b829bc1b",
       "sourceSha256": "6ae5ee1f7777a7900ecdc54bdbfa461b283cf7ffb716aca1f3c89e6fccd65a74"
     },
     {
