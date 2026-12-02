@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { arch, cpus, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -17,37 +17,44 @@ if (!Number.isInteger(rounds) || rounds < 4 || rounds % 4) throw Error("BENCH_RO
 const scenarios = ["initial-render", "restore-draft", "typing", "paste-table", "host-update"];
 const temp = await mkdtemp(join(tmpdir(), "composer-benchmark-"));
 const git = (...args) => execFileSync("git", args, { cwd: root, maxBuffer: 32 * 1024 * 1024 });
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
+const builder = process.env.BB_CLI || "bb";
+const builderVersion = execFileSync(builder, ["--version"], { encoding: "utf8" }).trim();
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_EXECUTABLE,
+  args: ["--allow-file-access-from-files"],
+});
 const report = {
   browser: browser.version(), node: process.version, cpu: cpus()[0].model, arch: arch(),
-  rounds, warmupRounds: 2, unit: "ms", viewport: { width: 1280, height: 800 },
+  bundle: "bb plugin build", builderVersion, rounds, warmupRounds: 2, unit: "ms", viewport: { width: 1280, height: 800 },
   reducedMotion: "reduce", variants: [],
 };
 
 try {
   await mkdir(output, { recursive: true });
+  const productFiles = ["app.tsx", "server.ts", "lib", "composer", "package.json", "tsconfig.json"];
   for (const ref of revisions) {
     const revision = git("rev-parse", ref === "WORKTREE" ? "HEAD" : ref).toString().trim();
     const directory = join(temp, String(report.variants.length));
     await mkdir(directory);
     if (ref === "WORKTREE") {
-      for (const name of ["app.tsx", "lib", "composer"]) await cp(join(root, name), join(directory, name), { recursive: true });
+      for (const name of productFiles) await cp(join(root, name), join(directory, name), { recursive: true });
     } else {
-      execFileSync("tar", ["-x", "-C", directory], { input: git("archive", revision, "app.tsx", "lib", "composer") });
+      execFileSync("tar", ["-x", "-C", directory], { input: git("archive", revision, ...productFiles) });
     }
     await symlink(join(root, "node_modules"), join(directory, "node_modules"));
     await mkdir(join(directory, "benchmarks"));
-    for (const name of ["page.tsx", "host.tsx"]) await writeFile(join(directory, "benchmarks", name), await readFile(join(import.meta.dirname, name)));
+    for (const name of ["page.tsx", "host.tsx", "runtime.ts"]) await writeFile(join(directory, "benchmarks", name), await readFile(join(import.meta.dirname, name)));
+    execFileSync(builder, ["plugin", "build", "."], { cwd: directory, stdio: "pipe" });
+    const bundleBytes = (await stat(join(directory, "dist", "app.js"))).size;
     await build({
       absWorkingDir: directory, entryPoints: ["benchmarks/page.tsx"], bundle: true, minify: true, keepNames: Boolean(process.env.BENCH_PROFILE), jsx: "automatic",
       format: "iife", outfile: "page.js", define: { "process.env.NODE_ENV": '"production"' },
-      alias: { "@get-bb/plugin-sdk/app": "./benchmarks/host.tsx" },
     });
     await writeFile(join(directory, "index.html"), `<!doctype html><html><head><meta charset="utf-8">
-      <meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="page.css">
+      <meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="dist/app.css">
       <style>body{font:16px system-ui;margin:0} main{width:min(800px,100%);margin:auto;position:fixed;bottom:1rem;left:0;right:0}</style></head>
       <body><main id="composer" data-bb-plugin="composer"></main></body></html>`);
-    report.variants.push({ ref, revision, directory, samples: Object.fromEntries(scenarios.map(name => [name, []])) });
+    report.variants.push({ ref, revision, directory, bundleBytes, samples: Object.fromEntries(scenarios.map(name => [name, []])) });
   }
 
   for (let round = -2; round < rounds; round++) {
@@ -67,7 +74,8 @@ try {
         };
         try {
           await page.goto(pathToFileURL(join(variant.directory, "index.html")).href);
-          const load = () => page.addScriptTag({ url: "./page.js" });
+          await page.addScriptTag({ url: "./page.js" });
+          const load = () => page.evaluate(() => window.benchmark.load());
           if (scenario !== "initial-render") {
             await load();
             await page.evaluate(name => window.benchmark.setup(name), scenario);
@@ -156,6 +164,7 @@ try {
         const page = await context.newPage();
         await page.goto(pathToFileURL(join(variant.directory, "index.html")).href);
         await page.addScriptTag({ url: "./page.js" });
+        await page.evaluate(() => window.benchmark.load());
         await page.evaluate(() => window.benchmark.run("restore-draft"));
         await page.evaluate(() => window.benchmark.ready("restore-draft"));
         const form = page.locator("form[data-bb-composer-device]");

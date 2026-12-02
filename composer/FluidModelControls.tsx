@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { useComposer, useSdk } from '@get-bb/plugin-sdk/app';
 import { Button } from './components/ui/button';
 import { EffortIcon } from './EffortIcon';
-import { useDeviceChrome } from '../lib/use-device';
+import type { Device } from '../lib/device';
 import { postHaptic, readHapticBridge } from '../lib/send-haptic';
 
 type Effort = { reasoningEffort: string; label?: string; description: string };
@@ -12,9 +12,8 @@ const EFFORT_PEEK_MS = 1500;
 const EFFORT_WIDTH_EASING = 'cubic-bezier(.175,.885,.32,1.275)';
 
 // 기존 모델 메뉴를 유지하고 현재 환경에서 지원하는 effort만 순서대로 선택한다.
-export function FluidModelControls({ controls, disabled = false, onError }: { controls: ReactNode; disabled?: boolean; onError(message: string): void }) {
+export function FluidModelControls({ device, controls, disabled = false, onError }: { device: Device; controls: ReactNode; disabled?: boolean; onError(message: string): void }) {
   const composer = useComposer(), sdk = useSdk();
-  const { device } = useDeviceChrome();
   const { scope, selection } = composer;
   const providerId = selection?.providerId, model = selection?.model, level = selection?.reasoningLevel;
   const environment = selection?.environment, projectId = selection?.projectId ?? (scope.kind === 'new-thread' ? scope.projectId ?? undefined : undefined);

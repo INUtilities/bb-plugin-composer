@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { useDeviceChrome } from "../lib/use-device";
 import { useRef } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
@@ -62,7 +63,8 @@ function mount(load?: (args:any) => Promise<any>, thread=false, settings:Record<
   // 렌더링 도중 모드를 바꾸어도 입력을 다시 만들지 않는다.
   function Harness() {
     const form = useRef<HTMLFormElement>(null);
-    return <div data-scroll-footer=""><div data-promptbox-shell=""><form ref={form}><FluidComposerPicker formRef={form} onOpen={()=>{}} onError={error}>
+    const { device } = useDeviceChrome();
+    return <div data-scroll-footer=""><div data-promptbox-shell=""><form ref={form}><FluidComposerPicker device={device} formRef={form} onOpen={()=>{}} onError={error}>
       {picker=><>
         {picker.modeToggle}
         <div hidden={picker.enabled}><button type="button">기존 모델 선택</button></div>

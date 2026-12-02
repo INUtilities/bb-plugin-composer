@@ -4,7 +4,7 @@ import { Button } from './components/ui/button';
 import { EffortIcon } from './EffortIcon';
 import { FluidPickerWheel } from './FluidPickerWheel';
 import { useFluidPicker } from './useFluidPicker';
-import { useDeviceChrome } from '../lib/use-device';
+import type { Device } from '../lib/device';
 import { postHaptic, readHapticBridge } from '../lib/send-haptic';
 import { bindComposerScrollBoundary } from '../lib/composer-scroll-boundary';
 import { FLUID_COMPOSER_INPUT_MS } from '../lib/fluid-composer-height';
@@ -39,14 +39,13 @@ function FastGlyph() {
 type PickerUi={enabled:boolean;open:boolean;modeToggle:ReactNode;trigger:ReactNode;confirm:ReactNode;overlay:ReactNode;close():void};
 
 // 같은 작성창을 유지하며 기존 컨트롤과 06번 슬롯을 선택적으로 연결한다.
-export function FluidComposerPicker({formRef,disabled=false,onOpen,onError,children}:{
-  formRef:RefObject<HTMLFormElement | null>;disabled?:boolean;onOpen():void;onError(message:string):void;children(ui:PickerUi):ReactNode;
+export function FluidComposerPicker({device,formRef,disabled=false,onOpen,onError,children}:{
+  device:Device;formRef:RefObject<HTMLFormElement | null>;disabled?:boolean;onOpen():void;onError(message:string):void;children(ui:PickerUi):ReactNode;
 }) {
   const experimental=useSettings().values?.experimentalSlotPicker===true;
   const mode=useSyncExternalStore(subscribe,readMode,readMode);
   const enabled=experimental && mode;
   const picker=useFluidPicker(disabled,onError), {state}=picker;
-  const {device}=useDeviceChrome();
   const currentKey=useRef(state.key); currentKey.current=state.key;
   const trigger=useRef<HTMLButtonElement>(null), done=useRef<HTMLButtonElement>(null), layer=useRef<HTMLDivElement>(null);
   const shellState=useRef<{element:Element;previous:string | null} | null>(null);
@@ -204,18 +203,18 @@ export function FluidComposerPicker({formRef,disabled=false,onOpen,onError,child
   return children({enabled,open:visible,close:()=>dismiss(),
     modeToggle:experimental?<Button type="button" size="sm" variant="ghost" data-bb-chat-ui-slot-mode="" aria-label="06 슬롯" aria-pressed={enabled} disabled={locked}
       aria-description={enabled?'누르면 기존 모델·Effort 방식으로 전환':'누르면 06 슬롯 방식으로 전환'} onClick={event=>{pulse(event.nativeEvent.isTrusted);dismiss();writeMode(!enabled);}}>06 슬롯<span aria-hidden="true">{enabled?'켜짐':'꺼짐'}</span></Button>:null,
-    trigger:<Button ref={trigger} type="button" size="icon" variant="ghost" data-bb-chat-ui-slot-trigger="" aria-label="모델과 Effort 설정" aria-expanded={visible}
+    trigger:enabled?<Button ref={trigger} type="button" size="icon" variant="ghost" data-bb-chat-ui-slot-trigger="" aria-label="모델과 Effort 설정" aria-expanded={visible}
       disabled={locked || !picker.canOpen} onClick={event=>{
         pulse(event.nativeEvent.isTrusted);onOpen();(document.activeElement as HTMLElement | null)?.blur?.();picker.start();
         if(event.detail===0) requestAnimationFrame(()=>layer.current?.querySelector<HTMLElement>('[aria-label="모델"]')?.focus({preventScroll:true}));
-      }}><SettingsGlyph/>{picker.selection?.serviceTier==='fast'?<span data-bb-chat-ui-slot-fast-badge=""><FastGlyph/></span>:null}</Button>,
-    confirm:<button ref={done} type="button" data-bb-chat-ui-slot-confirm="" data-open={visible || undefined} data-handoff={picker.handoff || undefined}
+      }}><SettingsGlyph/>{picker.selection?.serviceTier==='fast'?<span data-bb-chat-ui-slot-fast-badge=""><FastGlyph/></span>:null}</Button>:null,
+    confirm:enabled?<button ref={done} type="button" data-bb-chat-ui-slot-confirm="" data-open={visible || undefined} data-handoff={picker.handoff || undefined}
       inert={!visible || undefined} aria-hidden={!visible || undefined}
       aria-label={picker.handoff?`${targetName}로 핸드오프`:'설정 완료'} aria-busy={state.applying || undefined} disabled={!visible || locked || state.loading || !state.draft.model || !!state.error}
       onClick={()=>{pulse(true);const key=state.key;void picker.confirm().then(applied=>{if(applied && currentKey.current===key)trigger.current?.focus({preventScroll:true});});}}>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={picker.handoff?'M4 7h15m-4-4 4 4-4 4M20 17H5m4-4-4 4 4 4':'M20 6 9 17l-5-5'}/></svg>
-    </button>,
-    overlay:<div data-bb-chat-ui-slot-overlay="">
+    </button>:null,
+    overlay:enabled?<div data-bb-chat-ui-slot-overlay="">
       <div ref={layer} role="group" aria-label="모델 슬롯" data-bb-chat-ui-slot-layer="" data-open={visible || undefined} inert={!visible || undefined} aria-hidden={!visible || undefined}>
         <div data-bb-chat-ui-slot-reels="" data-fast={hasFast || undefined}>
           <FluidPickerWheel label="Provider" rowSize={rowSize} index={providerIndex} disabled={wheelDisabled} items={picker.providers.map(provider=>({key:provider.id,label:provider.displayName,iconOnly:true,
@@ -239,6 +238,6 @@ export function FluidComposerPicker({formRef,disabled=false,onOpen,onError,child
           </>}
         </div>
       </div>
-    </div>,
+    </div>:null,
   });
 }

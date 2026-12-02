@@ -1,3 +1,4 @@
+import { useDeviceChrome } from "../../../lib/use-device";
 import React, { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createRoot } from 'react-dom/client';
 import { FluidComposerBody } from '__SNAP__/composer/FluidComposerBody.tsx';
@@ -129,6 +130,7 @@ function Composer({ id, seed, placeholder = '메시지 입력', mode, attrs, opt
   options?: ReactNode; actions(send: () => void): ReactNode; decoration?: ReactNode; auxiliary?: ReactNode; editorOverlay?: ReactNode; outside?: ReactNode;
   onText?(text: string): void; onSent?(): void; rootRef?: RefObject<HTMLDivElement | null>;
 }) {
+  const { device } = useDeviceChrome();
   const [text, setText] = useState(seed);
   const [panel, setPanel] = useState(false);
   const editor = useRef<HTMLDivElement>(null);
@@ -146,7 +148,7 @@ function Composer({ id, seed, placeholder = '메시지 입력', mode, attrs, opt
         <FluidComposerBody draftText={text}
           editor={<Editor ref={editor} seed={seed} placeholder={placeholder} label={`시안 ${id} 메시지`} onText={report} overlay={editorOverlay}/>}
           options={options} actions={actions(send)} attachments={null} decoration={decoration} auxiliary={auxiliary}
-          toggle={<FluidComposerToggle open={panel} onClick={() => setPanel(value => !value)}/>}
+          toggle={<FluidComposerToggle device={device} open={panel} onClick={() => setPanel(value => !value)}/>}
           panelOpen={panel} panel={<OptionPills onClose={() => setPanel(false)}/>}/>
         {outside}
       </form>

@@ -44,7 +44,7 @@
     {
       "source": "composer/FluidComposer.tsx",
       "destination": "composer/FluidComposer.tsx",
-      "sha256": "fce34d9b324a31acb6e992ea184bca43c399bce9e8356e851f6acefd85483a30",
+      "sha256": "32502007ce677dac7d3bea146595626203f4e03d25510a89f8ed9d2ee49509c6",
       "sourceSha256": "fb9276114ec7da7738d204f21df7f3f2c5be4c981290edda81990048bbcf9464",
       "integrationOverlay": true
     },
@@ -72,7 +72,7 @@
     {
       "source": "composer/FluidComposerToggle.tsx",
       "destination": "composer/FluidComposerToggle.tsx",
-      "sha256": "35669821639bcae83cc863795b0cbe5cba9a70f792c105f02d737414a371cac2",
+      "sha256": "e6ecde13e42672233f6690b50dfc1afdbbcbb2a273cf7a39f62cdddddca94a32",
       "sourceSha256": "35669821639bcae83cc863795b0cbe5cba9a70f792c105f02d737414a371cac2"
     },
     {
@@ -302,7 +302,7 @@
     {
       "source": "composer/src/PromptBoxInternal.tsx",
       "destination": "composer/src/PromptBoxInternal.tsx",
-      "sha256": "f76d557cfd6ea9de535c63c9ff3ae7664644c258dbba1de8ae73dfac7c3dc1c2",
+      "sha256": "379ff804bd37d3a6b40a1dfb7e099672a70909dbceb3bb41c95772c704f8da79",
       "sourceSha256": "fa3b85470e5b81c2e16800a4136bb46d666987bba1a19c8112e8b021d0f51111",
       "integrationOverlay": true
     },
@@ -351,7 +351,7 @@
     {
       "source": "composer/src/editor/composer-mentions.ts",
       "destination": "composer/src/editor/composer-mentions.ts",
-      "sha256": "7775f3e1119d24ec11cc181aa075fddf750ade670d692a21d6b444080d108b8c",
+      "sha256": "6fbe2f01bd7b8fdc0ec9004220084e1bed572f9da3e7aaa58455fd483873b75e",
       "sourceSha256": "7775f3e1119d24ec11cc181aa075fddf750ade670d692a21d6b444080d108b8c"
     },
     {
@@ -414,7 +414,7 @@
     {
       "source": "composer/src/editor/prompt-editor-serialization.ts",
       "destination": "composer/src/editor/prompt-editor-serialization.ts",
-      "sha256": "993ac40290f37bb1061e8c34a93b0ca0f6e1f2a4a5885ebb8ca7d5f07021a934",
+      "sha256": "0a7b6550103b587a6b6eee7f944c8508674113d89c4a5e915f52b16f4f219efd",
       "sourceSha256": "633f2cee9ab61c3e576defcfde45db23c4b62e1fc74ab78bcf318862b32a5928",
       "integrationOverlay": true
     },
@@ -625,7 +625,7 @@
     {
       "source": "lib/device-chrome.ts",
       "destination": "lib/device-chrome.ts",
-      "sha256": "73712c1ccdb27597191884b3646efc2d47dc5d71c9f6df316d2702f17b2e5561",
+      "sha256": "7742fa4a932d52c00213d6ff01bcf916e3a526bdad02a0eabece346eedb35633",
       "sourceSha256": "73712c1ccdb27597191884b3646efc2d47dc5d71c9f6df316d2702f17b2e5561"
     },
     {
@@ -710,14 +710,14 @@
     {
       "source": "composer/FluidModelControls.tsx",
       "destination": "composer/FluidModelControls.tsx",
-      "sha256": "252d01edfb1f6bc795ceec4dd91fd88a85011fb454e78f4d902d8b2188e1e6b7",
+      "sha256": "442c0c6247c6b9f1e375a8f66d1f4ae151444ca508d0d8d5d601c112103b1fc1",
       "sourceSha256": "effb35eb3ee4cc2dfa002ba50e1dc91b0a2cfbac3af41a98def333575769a2f2",
       "integrationOverlay": true
     },
     {
       "source": "composer/FluidModelControls.test.tsx",
       "destination": "composer/FluidModelControls.test.tsx",
-      "sha256": "9cb6db1745618c0ab0d82e02782db1cc39510d33c1eff2839b43de26da417911",
+      "sha256": "e4cebb8859c44716a77c59d3d3ba5e7c386e2687344abfe7f5e8db9911c8761f",
       "sourceSha256": "a034e2d8e23863f247d1487b06a50047d9572880a5ee62cb7593d3ce93065462",
       "integrationOverlay": true
     },
@@ -941,14 +941,14 @@
     {
       "source": "composer/FluidComposerPicker.test.tsx",
       "destination": "composer/FluidComposerPicker.test.tsx",
-      "sha256": "d97958bbfa3704b1d1d32030802b38d268755972883296796a08358d58325cd5",
+      "sha256": "39ece2e2323074bceb21e6ac0810bc49749f3c23c9749d6dcda16a7977f6a367",
       "sourceSha256": "32a8bbb4ab5009e15cfe8528c9b281ff289795174f7ebc17c879aec84e2b0963",
       "integrationOverlay": true
     },
     {
       "source": "composer/FluidComposerPicker.tsx",
       "destination": "composer/FluidComposerPicker.tsx",
-      "sha256": "11c1ff5867c11ec4bb410a2dfe226a75cb1b659295ab760910e33f23f0238bdb",
+      "sha256": "2c2a7f0b7ccda5a499cc566c5d02e3f8bdfd51e2dde87cf83751c706d5cb07ea",
       "sourceSha256": "8183f513cc59620fd3fec94d2e6cb5be3fd2afe3fe0f2f276f0a0d5927a02133",
       "integrationOverlay": true
     },
@@ -1000,7 +1000,7 @@
     {
       "source": "docs/design-references/composer-model-effort/gallery.tsx",
       "destination": "docs/design-references/composer-model-effort/gallery.tsx",
-      "sha256": "f89ce68fb318e4037d9b6697b6ab6fffb2c612e60803b1e6e793061f7d047c00",
+      "sha256": "e84c42ef9b8aec09a8181a3a67113a51a1f5a5e03fbb9483b46aa14dce7d8f78",
       "sourceSha256": "f89ce68fb318e4037d9b6697b6ab6fffb2c612e60803b1e6e793061f7d047c00"
     },
     {
@@ -1018,7 +1018,7 @@
     {
       "source": "docs/design-references/composer-model-effort/slot-review.tsx",
       "destination": "docs/design-references/composer-model-effort/slot-review.tsx",
-      "sha256": "5b1edf9a9487b4aedd7a5d1f7efb76790c65090e2236d1dd475ae147721a2c1e",
+      "sha256": "39ca42d9d3cb6a1e209fc8005a6526a50944062e33df9e410a653aa08c00f513",
       "sourceSha256": "5b1edf9a9487b4aedd7a5d1f7efb76790c65090e2236d1dd475ae147721a2c1e"
     },
     {

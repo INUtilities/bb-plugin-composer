@@ -4,13 +4,15 @@ import { definePluginApp, type PluginMessageActionContext } from "@get-bb/plugin
 import { useInsertionEffect } from "react";
 import { FluidComposer } from "./composer/FluidComposer";
 import { DeviceChromeBridge } from "./lib/device-chrome";
+import { useDeviceChrome } from "./lib/use-device";
 import { injectFluidComposer } from "./lib/fluid-composer";
 import { EXPLICIT_QUOTE_PROVIDER } from "./lib/explicit-quotes";
 
 // 자식이 첫 높이를 재기 전에 스타일을 준비하고 선택된 컴포저 수명에만 연결한다.
 export function Composer() {
+  const chrome = useDeviceChrome();
   useInsertionEffect(() => injectFluidComposer(document), []);
-  return <><DeviceChromeBridge /><FluidComposer /></>;
+  return <><DeviceChromeBridge chrome={chrome} /><FluidComposer device={chrome.device} /></>;
 }
 
 // 선택한 메시지 원문을 먼저 저장하고 대상 초안에 인용 카드를 추가한다.

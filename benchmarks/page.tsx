@@ -1,8 +1,10 @@
 import { createRoot } from "react-dom/client";
-import { Composer } from "../app";
+import "./runtime";
+import type { Composer as ProductComposer } from "../app";
 import { Host, fixture, type Sources } from "./host";
 
 const target = document.querySelector<HTMLElement>("#composer")!;
+let Composer: typeof ProductComposer;
 const plain = Array.from({ length: 240 }, (_, i) => `작업 기록 ${i + 1}  변경 사항을 확인하고 다음 답변을 이어서 작성합니다.`).join("\n");
 const marked = Array.from({ length: 540 }, (_, i) => `TODO ${i + 1}  검토할 변경 사항과 관련 경로를 확인합니다.`).join("\n");
 const table = Array.from({ length: 1100 }, (_, i) => `${i + 1}\t택배 조회\t처리 중\t비고 없음`).join("\n");
@@ -28,6 +30,10 @@ function editor() {
 
 Object.assign(window, {
   benchmark: {
+    async load() {
+      const url = new URL("./dist/app.js", location.href);
+      ({ Composer } = await import(url.href));
+    },
     setup(scenario: string) {
       if (scenario === "initial-render") return;
       if (scenario === "restore-draft") return;

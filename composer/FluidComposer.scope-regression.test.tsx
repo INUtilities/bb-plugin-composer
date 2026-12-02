@@ -13,7 +13,7 @@ const model={id:'m',model:'m',displayName:'Model',isDefault:true,defaultReasonin
 
 it('review: normal effort lookup keeps the new-thread project when the selection has no project override',async()=>{
  const models=vi.fn(async(_args:any)=>({models:[model],selectedOnlyModels:[]}));
- const view=renderSlot({component:()=> <FluidModelControls controls={<button type="button">native</button>} onError={()=>{}}/>},{},{composer:{scope:{kind:'new-thread',projectId:'project-current'},selection:{providerId:'codex',model:'m',reasoningLevel:'medium'}},sdk:{providers:{models}}});
+ const view=renderSlot({component:()=> <FluidModelControls device="desktop" controls={<button type="button">native</button>} onError={()=>{}}/>},{},{composer:{scope:{kind:'new-thread',projectId:'project-current'},selection:{providerId:'codex',model:'m',reasoningLevel:'medium'}},sdk:{providers:{models}}});
  fireEvent.click(screen.getByRole('button',{name:'Effort: Medium'}));await waitFor(()=>expect(models).toHaveBeenCalledTimes(1));
  expect(models.mock.calls[0][0]).toMatchObject({projectId:'project-current',providerId:'codex'});
  expect(view.inspection.composer.submits).toHaveLength(0);
@@ -22,7 +22,7 @@ it('review: normal effort lookup keeps the new-thread project when the selection
 // 환경 공급자가 고른 머신에서 모델 목록을 읽고 첫 클릭으로 다음 단계를 선택한다.
 it('cycles new-thread effort on the machine selected by the environment provider',async()=>{
  const models=vi.fn(async()=>({models:[model],selectedOnlyModels:[]}));
- const view=renderSlot({component:()=> <FluidModelControls controls={null} onError={()=>{}}/>},{},{composer:{
+ const view=renderSlot({component:()=> <FluidModelControls device="desktop" controls={null} onError={()=>{}}/>},{},{composer:{
   scope:{kind:'new-thread',projectId:'project-current'},
   selection:{providerId:'codex',model:'m',reasoningLevel:'medium',environment:{
    type:'provider',environmentProviderId:'personal-workspace',machine:{type:'existing',hostId:'host-selected'},inputs:null,
@@ -35,7 +35,7 @@ it('cycles new-thread effort on the machine selected by the environment provider
 });
 it('review: a confirmation from the previous scope must not move keyboard focus in the new scope',async()=>{
  let api!:ReturnType<typeof useComposer>;let finish!:()=>void;const gate=new Promise<void>(resolve=>{finish=resolve;});
- function Harness(){api=useComposer();const ref=useRef<HTMLFormElement>(null);return <div data-scroll-footer=""><div data-promptbox-shell=""><form ref={ref}><FluidComposerPicker formRef={ref} onOpen={()=>{}} onError={()=>{}}>{p=><>{p.modeToggle}{p.trigger}<div data-bb-chat-ui-slot-submit="">{p.confirm}</div>{p.overlay}</>}</FluidComposerPicker></form></div></div>;}
+ function Harness(){api=useComposer();const ref=useRef<HTMLFormElement>(null);return <div data-scroll-footer=""><div data-promptbox-shell=""><form ref={ref}><FluidComposerPicker device="desktop" formRef={ref} onOpen={()=>{}} onError={()=>{}}>{p=><>{p.modeToggle}{p.trigger}<div data-bb-chat-ui-slot-submit="">{p.confirm}</div>{p.overlay}</>}</FluidComposerPicker></form></div></div>;}
  const view=renderSlot({component:Harness},{},{settings:{experimentalSlotPicker:true},composer:{scope:{kind:'thread',threadId:'old'},selection:{providerId:'codex',model:'m',reasoningLevel:'medium'}},providers:{status:'ready',providers:[{id:'codex',displayName:'Codex',logoUrl:null}] as any},sdk:{system:{executionOptions:async()=>({models:[model],selectedOnlyModels:[]})},threads:{get:async()=>({environmentId:'env'}) as any}}});
  const selection=vi.spyOn(api,'setSelection').mockImplementation(async()=>{await gate;return{providerId:'codex',model:'m',reasoningLevel:'medium'};});
  fireEvent.click(screen.getByRole('button',{name:'모델과 Effort 설정'}));await screen.findByRole('option',{name:'Model'});fireEvent.click(screen.getByRole('button',{name:'설정 완료'}));await waitFor(()=>expect(selection).toHaveBeenCalledTimes(1));

@@ -140,6 +140,7 @@ import {
 } from "./editor/prompt-editor-blockquote";
 import { applyPromptParagraphNewline } from "./editor/prompt-editor-paragraph";
 import { useDeviceChrome } from "../../lib/use-device";
+import type { Device } from "../../lib/device";
 import { MentionMenu } from "./mentions/MentionMenu";
 import { useTypeaheadMenuMaxHeight } from "./useTypeaheadMenuMaxHeight";
 import {
@@ -1027,8 +1028,20 @@ function isIPadHardwareEnterCandidate(event: KeyboardEvent): boolean {
   );
 }
 
+type PromptBoxProps = ExperimentalComposerInput & { fluid?: boolean };
+
+export function PromptBoxInternal({ device, ...props }: PromptBoxProps & { device?: Device }) {
+  return device === undefined ? <PromptBoxWithDevice {...props} /> : <PromptBox {...props} device={device} />;
+}
+
+function PromptBoxWithDevice(props: PromptBoxProps) {
+  const { device } = useDeviceChrome();
+  return <PromptBox {...props} device={device} />;
+}
+
 // 같은 입력 엔진에 기존 메뉴와 선택 가능한 Fluid 모델 슬롯을 연결한다.
-export function PromptBoxInternal({
+function PromptBox({
+  device,
   id,
   fluid = false,
   onEscape,
@@ -1051,7 +1064,7 @@ export function PromptBoxInternal({
   compact,
   history,
   voice,
-}: ExperimentalComposerInput & { fluid?: boolean }) {
+}: PromptBoxProps & { device: Device }) {
   const compactWhen = compact?.when ?? null;
   const compactPlaceholder = compact?.placeholder;
   const renderer = useComposerRenderer();
@@ -1097,7 +1110,6 @@ export function PromptBoxInternal({
     projectId: attachmentProjectId,
   } = attachmentConfig;
   const isPointerCoarse = usePointerCoarse();
-  const { device } = useDeviceChrome();
   const isPhoneWebKitRef = useRef(false);
   isPhoneWebKitRef.current =
     device === "phone" && isPointerCoarse &&
@@ -3567,20 +3579,20 @@ export function PromptBoxInternal({
       onDrop={event => { if (!onAttachFiles) return; event.preventDefault(); if (event.dataTransfer.files.length) { setFluidOptionsOpen(false); attachFilesWithHistory(Array.from(event.dataTransfer.files)); } }}
       style={maxHeight === undefined ? undefined : { ["--bb-chat-ui-fluid-host-max" as string]: `${Math.max(96, maxHeight)}px` }}>
       <input ref={attachmentInputRef} type="file" multiple className="hidden" onChange={handleAttachmentInputChange} />
-      <FluidComposerPicker formRef={formRef} disabled={composerInputLocked || isSubmitting || fluidVoiceActive || showVoiceActionGroup}
+      <FluidComposerPicker device={device} formRef={formRef} disabled={composerInputLocked || isSubmitting || fluidVoiceActive || showVoiceActionGroup}
         onOpen={() => { dismissComposerMenu(); setFluidOptionsOpen(false); if (promptActionFocusFrameRef.current !== null) { cancelAnimationFrame(promptActionFocusFrameRef.current); promptActionFocusFrameRef.current = null; } blurPromptEditor(editorRef.current); }}
         onError={renderer.showError}>
       {picker => <>
       {picker.modeToggle ? <FluidComposerToolbar hidden={voiceInteractionActive} inactive={picker.open}>{picker.modeToggle}</FluidComposerToolbar> : null}
       <FluidComposerBody
         phone={device === 'phone'} voiceMode={voiceInteractionActive}
-        options={<div data-bb-chat-ui-slot-current-models="" hidden={picker.enabled}><FluidModelControls controls={executionControls} disabled={composerInputLocked || isSubmitting || fluidVoiceActive} onError={renderer.showError}/></div>}
+        options={<div data-bb-chat-ui-slot-current-models="" hidden={picker.enabled}><FluidModelControls device={device} controls={executionControls} disabled={composerInputLocked || isSubmitting || fluidVoiceActive} onError={renderer.showError}/></div>}
         decoration={fluidVoiceWave || voiceWavePresent ? <FluidVoiceWaveform appearance="glow" indicator="bars"
           stream={fluidVoiceWave ? fluidVoiceStream : null} exiting={!fluidVoiceWave} onExited={removeVoiceWave}/> : null}
         draftText={value} draftEditVersion={draftEditVersion.current} editorReady={editor !== null}
         initialMultiline={(initialEditorContent.content.content?.length ?? 0) > 1}
         trailingQuoteStart={trailingQuoteStart}
-        toggle={<FluidComposerToggle open={fluidOptionsOpen}
+        toggle={<FluidComposerToggle device={device} open={fluidOptionsOpen}
           disabled={composerInputLocked || isSubmitting || showVoiceActionGroup || fluidVoiceActive || picker.open}
           onClick={() => { if (fluidOptionsOpen) closeFluidOptions(); else openFluidOptions(); }}/>}
         panelOpen={fluidOptionsOpen}
