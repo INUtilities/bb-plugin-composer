@@ -415,6 +415,12 @@ it('keeps the phone editor at 16px to prevent iPhone focus zoom',()=>{
  expect(fluidComposerCss).toContain('[data-bb-chat-ui-fluid-composer][data-bb-composer-device="phone"] [data-promptbox-editor-scroll] { font-size:16px; }');
 });
 
+it('does not reserve phone bottom space when Agentation is present',()=>{
+ expect(fluidComposerCss).not.toContain('data-agentation-root');
+ expect(fluidComposerCss).not.toContain('data-agentation-toolbar');
+ expect(fluidComposerCss).not.toMatch(/padding-block-end:\s*2\.75rem/);
+});
+
 it.each(['phone','desktop'])('keeps %s sizing when a replaced bundle restores the opposite document device marker',device=>{
  const root=document.documentElement,previous=root.getAttribute('data-bb-chat-ui-root-device');
  root.setAttribute('data-bb-chat-ui-root-device',device==='phone'?'desktop':'phone');
