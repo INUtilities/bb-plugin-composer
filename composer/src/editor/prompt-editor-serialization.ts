@@ -39,6 +39,8 @@ interface PromptEditorContentValue {
   mentions: readonly ComposerMention[];
 }
 
+const serializedParagraphs = new WeakMap<ProseMirrorNode, PromptEditorValue>();
+
 export interface PromptEditorMentionAttrs {
   mention: MentionTarget;
   serializedText: string;
@@ -67,6 +69,7 @@ export function parsePromptEditorMentionAttrs(
 
 const WORD_CHARACTER_AT_START = /^[\p{L}\p{N}]/u;
 const WORD_CHARACTER_AT_END = /[\p{L}\p{N}]$/u;
+const DRAFT_PARAGRAPH_LINE_LIMIT = 32;
 
 function needsMentionSeparator(
   previous: ProseMirrorNode | null,
@@ -115,182 +118,47 @@ function normalizeMentions(value: PromptEditorContentValue): ComposerMention[] {
     .sort(compareMentions);
 }
 
-function isQuoteLine(line: string): boolean {
-  return line === ">" || line.startsWith("> ");
-}
-
-function isBlankLine(line: string): boolean {
-  return line.length === 0;
-}
-
-function stripQuotePrefix(line: string): string {
-  if (line.startsWith("> ")) return line.slice(2);
-  if (line === ">") return "";
-  return line;
-}
-
-interface StrippedLineSpan {
-  contentStart: number;
-  contentEnd: number;
-  innerStart: number;
-}
-
-function rebaseMentionsToSpan(
-  value: PromptEditorContentValue,
-  lineSpans: readonly StrippedLineSpan[],
-): ComposerMention[] {
-  const rebased: ComposerMention[] = [];
-  for (const mention of value.mentions) {
-    for (const span of lineSpans) {
-      if (mention.from >= span.contentStart && mention.to <= span.contentEnd) {
-        rebased.push(
-          shiftMention(mention, span.innerStart - span.contentStart),
-        );
-        break;
-      }
-    }
-  }
-  return rebased;
-}
-
-function blockquoteFromLines(
-  value: PromptEditorContentValue,
-  lines: readonly string[],
-  lineGlobalStarts: readonly number[],
-): JSONContent {
-  const strippedLines = lines.map((line) => stripQuotePrefix(line));
-  const innerText = strippedLines.join("\n");
-
-  const lineSpans: StrippedLineSpan[] = [];
-  let innerCursor = 0;
-  for (const [index, line] of lines.entries()) {
-    const prefixLength = line.length - strippedLines[index]!.length;
-    const contentStart = lineGlobalStarts[index]! + prefixLength;
-    const contentEnd = lineGlobalStarts[index]! + line.length;
-    lineSpans.push({
-      contentStart,
-      contentEnd,
-      innerStart: innerCursor,
-    });
-    innerCursor += strippedLines[index]!.length + 1;
-  }
-
-  const innerMentions = rebaseMentionsToSpan(value, lineSpans);
-  return {
-    type: "blockquote",
-    content: [
-      {
-        type: "paragraph",
-        content: promptEditorInlineContentFromValue({
-          text: innerText,
-          mentions: innerMentions,
-        }),
-      },
-    ],
-  };
-}
-
-function paragraphFromSpan(
-  value: PromptEditorContentValue,
-  spanStart: number,
-  spanEnd: number,
-): JSONContent {
-  return {
-    type: "paragraph",
-    content: promptEditorInlineContentFromSourceSpan({
-      sourceEnd: spanEnd,
-      sourceStart: spanStart,
-      value,
-    }),
-  };
-}
-
-function promptEditorContentValueFromSourceSpan({
-  sourceEnd,
-  sourceStart,
-  value,
-}: {
-  sourceEnd: number;
-  sourceStart: number;
-  value: PromptEditorContentValue;
-}): PromptEditorContentValue {
-  const subText = value.text.slice(sourceStart, sourceEnd);
-  const subMentions = value.mentions.flatMap((mention) =>
-    mention.from >= sourceStart && mention.to <= sourceEnd
-      ? [shiftMention(mention, -sourceStart)]
-      : [],
-  );
-  return { text: subText, mentions: subMentions };
-}
-
-function promptEditorInlineContentFromSourceSpan({
-  sourceEnd,
-  sourceStart,
-  value,
-}: {
-  sourceEnd: number;
-  sourceStart: number;
-  value: PromptEditorContentValue;
-}): JSONContent[] {
-  return promptEditorInlineContentFromValue(
-    promptEditorContentValueFromSourceSpan({
-      sourceEnd,
-      sourceStart,
-      value,
-    }),
-  );
-}
-
+// 초안을 되살릴 때 본문 기호와 줄바꿈을 그대로 보존한다.
 export function promptEditorContentFromValue(
   value: PromptEditorContentValue,
 ): JSONContent {
-  if (value.text.length === 0) {
-    return {
-      type: "doc",
-      content: [{ type: "paragraph", content: [] }],
-    };
-  }
+  return {
+    type: "doc",
+    content: [{ type: "paragraph", content: promptEditorInlineContentFromValue(value) }],
+  };
+}
 
-  const lines = value.text.split("\n");
-  const lineGlobalStarts: number[] = [];
-  let offset = 0;
-  for (const line of lines) {
-    lineGlobalStarts.push(offset);
-    offset += line.length + 1;
-  }
-
+// 저장된 장문 초안의 일반 문단을 나눠 입력할 때 다시 읽는 범위를 줄인다.
+export function promptEditorDraftContentFromValue(
+  value: PromptEditorContentValue,
+): JSONContent {
+  const draft = promptEditorContentFromValue(value);
   const blocks: JSONContent[] = [];
-  let index = 0;
-  while (index < lines.length) {
-    const quote = isQuoteLine(lines[index]!);
-    let end = index;
-    while (end < lines.length && isQuoteLine(lines[end]!) === quote) {
-      end += 1;
+  for (const block of draft.content ?? []) {
+    const inline = block.content;
+    if (block.type !== "paragraph" || !inline || inline.length <= DRAFT_PARAGRAPH_LINE_LIMIT) {
+      blocks.push(block);
+      continue;
     }
-    const groupLines = lines.slice(index, end);
-    const groupStarts = lineGlobalStarts.slice(index, end);
-    if (quote) {
-      blocks.push(blockquoteFromLines(value, groupLines, groupStarts));
+
+    let start = 0;
+    let breaks = 0;
+    for (let index = 1; index < inline.length - 1; index += 1) {
+      if (inline[index]?.type !== "hardBreak") continue;
+      breaks += 1;
+      if (breaks < DRAFT_PARAGRAPH_LINE_LIMIT) continue;
+      const before = inline[index - 1];
+      const after = inline[index + 1];
       if (
-        isBlankLine(lines[end] ?? "") &&
-        end + 1 < lines.length &&
-        !isQuoteLine(lines[end + 1]!)
-      ) {
-        end += 1;
-      }
-    } else {
-      const spanStart = groupStarts[0]!;
-      const lastLine = groupLines[groupLines.length - 1]!;
-      const spanEnd = groupStarts[groupStarts.length - 1]! + lastLine.length;
-      blocks.push(paragraphFromSpan(value, spanStart, spanEnd));
+        before?.type !== "text" || !before.text?.trim() ||
+        after?.type !== "text" || !after.text?.trim()
+      ) continue;
+      blocks.push({ type: "paragraph", content: inline.slice(start, index) });
+      start = index + 1;
+      breaks = 0;
     }
-    index = end;
+    blocks.push(start === 0 ? block : { type: "paragraph", content: inline.slice(start) });
   }
-
-  if (blocks.length === 0) {
-    blocks.push({ type: "paragraph", content: [] });
-  }
-
   return { type: "doc", content: blocks };
 }
 
@@ -320,32 +188,34 @@ export function promptEditorInlineContentFromValue(
   return content;
 }
 
+// 본문과 멘션을 읽고 요청한 경우에만 편집기 위치 표를 채운다.
 function serializePromptEditorNode(
   doc: ProseMirrorNode,
   rootPosition: number,
-): PromptEditorSerialization {
+  offsetMapping?: PromptEditorOffsetSegment[],
+): PromptEditorValue {
   let text = "";
   let previousSerializedBlockWasBlockquote: boolean | null = null;
   const mentions: ComposerMention[] = [];
-  const offsetMapping: PromptEditorOffsetSegment[] = [];
   let previousInline: ProseMirrorNode | null = null;
 
+  // 텍스트를 추가하고 본문에 기록한 시작 위치를 반환한다.
   const appendInlineText = (
     value: string,
     docFrom: number,
     docTo: number,
     kind: PromptEditorOffsetSegment["kind"],
-  ): { end: number; start: number } => {
+  ): number => {
     const start = text.length;
     text += value;
-    offsetMapping.push({
+    offsetMapping?.push({
       textFrom: start,
       textTo: text.length,
       docFrom,
       docTo,
       kind,
     });
-    return { start, end: text.length };
+    return start;
   };
 
   const appendBlockBoundary = (blockIsBlockquote: boolean) => {
@@ -359,6 +229,7 @@ function serializePromptEditorNode(
     previousSerializedBlockWasBlockquote = blockIsBlockquote;
   };
 
+  // 텍스트, 줄바꿈과 멘션을 본문에 순서대로 추가한다.
   const appendInline = (node: ProseMirrorNode, nodePosition: number) => {
     if (node.type.name === "text") {
       const value = node.text ?? "";
@@ -389,13 +260,13 @@ function serializePromptEditorNode(
           text += " ";
         }
         previousInline = node;
-        const span = appendInlineText(
+        const start = appendInlineText(
           attrs.serializedText,
           nodePosition,
           nodePosition + node.nodeSize,
           "mention",
         );
-        mentions.push(mentionInRange(attrs.mention, span.start, span.end));
+        mentions.push(mentionInRange(attrs.mention, start, text.length));
       }
       return;
     }
@@ -404,7 +275,8 @@ function serializePromptEditorNode(
 
   // Serialize the quote and index how many prefix characters each line adds.
   const appendBlockquote = (node: ProseMirrorNode, nodePosition: number) => {
-    const inner = serializePromptEditorNode(node, nodePosition);
+    const innerOffsets: PromptEditorOffsetSegment[] | undefined = offsetMapping ? [] : undefined;
+    const inner = serializePromptEditorNode(node, nodePosition, innerOffsets);
     const lineOffsets: { end: number; prefixLength: number }[] = [];
     let lineEnd = -1;
     let prefixLength = 0;
@@ -431,12 +303,14 @@ function serializePromptEditorNode(
       return offset + lineOffsets[first]!.prefixLength;
     };
 
-    for (const segment of inner.offsetMapping) {
-      offsetMapping.push({
-        ...segment,
-        textFrom: blockStart + prefixedOffset(segment.textFrom),
-        textTo: blockStart + prefixedOffset(segment.textTo),
-      });
+    if (offsetMapping && innerOffsets) {
+      for (const segment of innerOffsets) {
+        offsetMapping.push({
+          ...segment,
+          textFrom: blockStart + prefixedOffset(segment.textFrom),
+          textTo: blockStart + prefixedOffset(segment.textTo),
+        });
+      }
     }
 
     for (const innerMention of inner.mentions) {
@@ -448,6 +322,7 @@ function serializePromptEditorNode(
     }
   };
 
+  // 변경되지 않은 문단의 본문을 재사용하고 현재 초안의 멘션 위치를 계산한다.
   const appendNode = (node: ProseMirrorNode, nodePosition: number) => {
     if (
       node.type.name === "text" ||
@@ -466,6 +341,17 @@ function serializePromptEditorNode(
 
     if (node.isBlock && node.type.name !== "doc") {
       appendBlockBoundary(false);
+      if (!offsetMapping && node.type.name === "paragraph") {
+        let paragraph = serializedParagraphs.get(node);
+        if (!paragraph) {
+          paragraph = serializePromptEditorNode(node, 0);
+          serializedParagraphs.set(node, paragraph);
+        }
+        const start = text.length;
+        text += paragraph.text;
+        for (const mention of paragraph.mentions) mentions.push(shiftMention(mention, start));
+        return;
+      }
       appendChildren(node, nodePosition);
       return;
     }
@@ -484,20 +370,22 @@ function serializePromptEditorNode(
 
   appendChildren(doc, rootPosition);
 
-  return { text, mentions, offsetMapping };
+  return { text, mentions };
 }
 
+// 본문과 멘션에 대응하는 편집기 위치표를 함께 읽는다.
 export function promptEditorSerializationFromDoc(
   doc: ProseMirrorNode,
 ): PromptEditorSerialization {
-  return serializePromptEditorNode(doc, 0);
+  const offsetMapping: PromptEditorOffsetSegment[] = [];
+  return { ...serializePromptEditorNode(doc, 0, offsetMapping), offsetMapping };
 }
 
+// 초안에 저장할 본문과 멘션을 읽는다.
 export function promptEditorValueFromDoc(
   doc: ProseMirrorNode,
 ): PromptEditorValue {
-  const { text, mentions } = promptEditorSerializationFromDoc(doc);
-  return { text, mentions };
+  return serializePromptEditorNode(doc, 0);
 }
 
 export function promptEditorValueFromSlice(

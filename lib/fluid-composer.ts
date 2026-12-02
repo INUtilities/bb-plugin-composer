@@ -34,23 +34,32 @@ html[data-bb-chat-ui-fluid-mode] [data-bb-chat-ui-info-bar]:not([hidden]) { disp
     display:inline-flex !important;
   }
 }
-/* 배경색이 먼저 글자를 가리면 mask가 빠져도 블러의 픽셀 경계가 옅다. */
+/* 이 입력창이 보일 때 호스트 단색판과 기본 페이드는 같은 배경을 덮지 않는다. */
+${threadComposerFooter} > .relative:has(> [data-overflow-fade="above"]) { background:transparent !important; }
+${threadComposerFooter} > .relative > [data-overflow-fade="above"] { visibility:hidden; }
+/* 하단 컨트롤 높이에 같은 여유를 더해 긴 입력에서도 뒤의 메시지가 비치게 한다. */
+${threadComposerFooter}:has([data-follow-up-composer]:not([hidden]) > [data-follow-up-composer-footer]:not([hidden])):not(:has(${phoneForm}, form[data-bb-chat-ui-fluid-composer][data-promptbox-voice-active])) {
+  --composer-footer-controls-height:2.75rem;
+}
 ${threadComposerFooter}::before, ${threadComposerFooter}::after {
   content:""; position:absolute; pointer-events:none;
+  inset:auto 0 0; block-size:calc(var(--composer-footer-controls-height,1rem) + 3rem);
 }
 ${threadComposerFooter}::before {
-  z-index:-2; inset:24px 0 0;
+  z-index:-2;
+  --composer-footer-blur-mask:linear-gradient(to bottom,transparent,black 90%);
   -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);
-  -webkit-mask-image:linear-gradient(to bottom,transparent,black 16px);
-  mask-image:linear-gradient(to bottom,transparent,black 16px);
+  -webkit-mask-image:var(--composer-footer-blur-mask);
+  mask-image:var(--composer-footer-blur-mask);
 }
 ${threadComposerFooter}::after {
-  z-index:-1; inset:-16px 0 0;
+  z-index:-1;
   --composer-backdrop-base:var(--bb-chat-ui-glass-base,var(--background));
   background-image:linear-gradient(to bottom,
     transparent,
-    color-mix(in oklab,var(--composer-backdrop-base) 68%,transparent) 24px,
-    color-mix(in oklab,var(--composer-backdrop-base) 92%,transparent) 40px,
+    color-mix(in oklab,var(--composer-backdrop-base) 12%,transparent) 45%,
+    color-mix(in oklab,var(--composer-backdrop-base) 35%,transparent) 75%,
+    color-mix(in oklab,var(--composer-backdrop-base) 65%,transparent) 90%,
     var(--composer-backdrop-base)
   );
 }

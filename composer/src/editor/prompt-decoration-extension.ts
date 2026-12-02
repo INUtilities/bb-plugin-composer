@@ -105,13 +105,14 @@ function defaultRuleErrorLogger(
   );
 }
 
+// 적용할 규칙이 있는 경우에만 본문과 위치를 계산한다.
 function buildDecorations(
   doc: ProseMirrorNode,
   sources: readonly PromptDecorationSource[],
   disabledRules: Map<string, string | number>,
   onRuleError: PromptDecorationExtensionOptions["onRuleError"],
 ): DecorationSet | null {
-  const serialization = promptEditorSerializationFromDoc(doc);
+  let serialization: ReturnType<typeof promptEditorSerializationFromDoc> | undefined;
   const decorations: Decoration[] = [];
 
   for (const [sourceIndex, source] of sources.entries()) {
@@ -121,6 +122,7 @@ function buildDecorations(
       if (disabledGeneration === source.generation) continue;
       if (disabledGeneration !== undefined) disabledRules.delete(failureKey);
 
+      serialization ??= promptEditorSerializationFromDoc(doc);
       let ranges: PromptDecorationRange[];
       try {
         const result: unknown = rule.match(serialization.text);
@@ -217,12 +219,15 @@ export const PromptDecorationExtension =
               revision: 0,
               rebuildPending: false,
             }),
+            // 등록된 효과가 없으면 장문 위치 계산과 재계산 예약을 생략한다.
             apply(transaction, previous, _oldState, newState) {
               const meta = promptDecorationMeta(transaction);
               const refreshed = meta === "refresh";
               if (meta === null && !transaction.docChanged) return previous;
+              const sources = options.getDecorationSources?.() ?? EMPTY_SOURCES;
               if (
                 meta === null &&
+                sources.some(source => source.effects.length > 0) &&
                 newState.doc.content.size > PROMPT_DECORATION_LARGE_DOC_SIZE
               ) {
                 return {
@@ -238,7 +243,7 @@ export const PromptDecorationExtension =
               return {
                 decorations: buildDecorations(
                   newState.doc,
-                  options.getDecorationSources?.() ?? EMPTY_SOURCES,
+                  sources,
                   disabledRules,
                   options.onRuleError,
                 ),

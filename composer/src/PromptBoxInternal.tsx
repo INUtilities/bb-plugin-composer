@@ -4,6 +4,7 @@ import { FluidVoiceControl } from "../FluidVoiceControl";
 import { FluidVoiceWaveform } from "../FluidVoiceWaveform";
 import { FLUID_COMPOSER_MORPH_MS } from "../../lib/fluid-composer-height";
 import { EASE } from "../../lib/motion";
+import { EXPLICIT_QUOTE_PROVIDER } from "../../lib/explicit-quotes";
 import { IDLE_HOLD_VOICE, holdVoiceIsActive, type HoldVoiceSnapshot } from "../../lib/hold-voice";
 import { EMPTY_VOICE_PREVIEW } from "../../lib/live-voice-preview";
 import { FluidComposerBody } from "../FluidComposerBody";
@@ -98,6 +99,8 @@ import {
 import { blurActiveKeyboardInputWithin } from "../components/ui/overlay-trigger";
 import { cn } from "../lib/utils";
 import { AttachmentPreview } from "./AttachmentPreview";
+import { ComposerQuoteCards } from "./ComposerQuoteCards";
+import { PromptQuoteCardsExtension } from "./editor/prompt-quote-cards";
 import { areDraftsEqual, isDraftEmpty } from "./composer-draft";
 import {
   commandMentionTarget,
@@ -123,6 +126,7 @@ import {
   promptEditorClipboardTextFromSlice,
   promptEditorContentFromValue,
   promptEditorCopiedSlice,
+  promptEditorDraftContentFromValue,
   promptEditorInlineContentFromValue,
   promptEditorValueFromDoc,
   promptEditorValueFromSlice,
@@ -639,12 +643,6 @@ function promptEditorSliceHasBlockquote(slice: Slice): boolean {
   return hasBlockquote;
 }
 
-function plainTextHasQuoteLine(text: string): boolean {
-  return normalizePastedPlainText(text)
-    .split("\n")
-    .some((line) => line === ">" || line.startsWith("> "));
-}
-
 function trimTrailingPromptNewlines(
   value: PromptEditorValue,
 ): PromptEditorValue {
@@ -1151,20 +1149,6 @@ export function PromptBoxInternal({
     observer.observe(formElement);
     return () => observer.disconnect();
   }, [maxHeight, fluid]);
-  useLayoutEffect(() => {
-    const formElement = formRef.current;
-    if (!formElement) return;
-    if (compactPlaceholder === undefined) {
-      formElement.style.removeProperty(
-        "--promptbox-container-compact-placeholder",
-      );
-      return;
-    }
-    formElement.style.setProperty(
-      "--promptbox-container-compact-placeholder",
-      JSON.stringify(compactPlaceholder),
-    );
-  }, [compactPlaceholder]);
   const editorRef = useRef<Editor | null>(null);
   const pasteWithoutFormattingRef = useRef(false);
   const editorScrollContainerRef = useRef<HTMLDivElement>(null);
@@ -1175,6 +1159,7 @@ export function PromptBoxInternal({
   const valueRef = useRef(value);
   const mentionRangesRef = useRef<readonly ComposerMention[]>(mentionRanges);
   const placeholderRef = useRef(placeholder);
+  const compactPlaceholderRef = useRef(compactPlaceholder);
   const skipEditorChangeRef = useRef(false);
   const lastSyncedEditorValueRef = useRef<PromptEditorValueKey | null>(null);
   const triggerKeyRef = useRef("");
@@ -1764,6 +1749,7 @@ export function PromptBoxInternal({
     () => [
       ...promptEditorExtensions({
         getPlaceholder: () => placeholderRef.current,
+        getCompactPlaceholder: () => compactPlaceholderRef.current,
         getDecorationSources: () => decorationSourcesRef.current,
       }),
       createPromptThreadLinkPasteExtension({
@@ -1773,6 +1759,7 @@ export function PromptBoxInternal({
         resolveThreads: (threadIds, signal, onBatch) =>
           rendererRef.current.threadLinks.resolve(threadIds, signal, onBatch),
       }),
+      PromptQuoteCardsExtension,
       AttachmentHistory.configure({
         onChange: (id, present) =>
           setAttachmentPresenceRef.current(id, present),
@@ -1788,10 +1775,33 @@ export function PromptBoxInternal({
     };
     return {
       value: initialValue,
-      content: promptEditorContentFromValue(initialValue),
+      content: promptEditorDraftContentFromValue(initialValue),
     };
     // oxlint-disable-next-line react/exhaustive-deps -- value/mentionRanges are read once per editor instance on purpose (see above).
   }, []);
+
+  // 큰 텍스트를 파일로 첨부하고 실행 취소로 본문을 복원할 수 있게 한다.
+  const attachPastedText = (view: EditorView, plainText: string) => {
+    const file = new File([plainText], "Pasted text.txt", {
+      type: "text/plain",
+    });
+    // 첨부가 선택 영역을 바꾼 경우에만 편집기 값을 초안에 반영한다.
+    attachFilesWithHistoryRef.current([file], (id, currentEditor) => {
+      const previousDoc = currentEditor.state.doc;
+      recordPastedTextHistory(
+        currentEditor,
+        id,
+        promptEditorValueFromPlainText(plainText, promptActions),
+      );
+      if (currentEditor.state.doc.eq(previousDoc)) return;
+      const nextValue = trimTrailingPromptNewlines(
+        promptEditorValueFromDoc(currentEditor.state.doc),
+      );
+      lastSyncedEditorValueRef.current = nextValue;
+      onChangeRef.current(nextValue.text, nextValue.mentions);
+    });
+    view.focus();
+  };
 
   const editor = useEditor(
     {
@@ -1822,6 +1832,64 @@ export function PromptBoxInternal({
         clipboardTextSerializer: (slice, view) =>
           promptEditorClipboardTextFromSlice(slice, view.state.schema),
         handleDOMEvents: {
+          // 같은 캐럿을 확인한 대용량 일반 텍스트만 기본 클립보드 파싱 전에 첨부한다.
+          paste: (view, event) => {
+            const clipboard = event.clipboardData;
+            if (
+              !view.editable ||
+              view.composing ||
+              !event.cancelable ||
+              event.defaultPrevented ||
+              !clipboard ||
+              !onAttachFilesRef.current
+            ) {
+              return false;
+            }
+            const plainText = clipboard.getData("text/plain");
+            if (
+              plainText.length < PASTED_TEXT_ATTACHMENT_MIN_LENGTH ||
+              Array.from(clipboard.items ?? []).some(
+                (item) => item.kind === "file",
+              )
+            ) {
+              return false;
+            }
+            const editorSelection = view.state.selection;
+            const browserSelection = view.dom.ownerDocument.getSelection();
+            if (
+              !editorSelection.empty ||
+              !browserSelection?.isCollapsed ||
+              !browserSelection.anchorNode ||
+              !view.dom.contains(browserSelection.anchorNode)
+            ) {
+              return false;
+            }
+            try {
+              if (
+                view.posAtDOM(
+                  browserSelection.anchorNode,
+                  browserSelection.anchorOffset,
+                ) !== editorSelection.from
+              ) {
+                return false;
+              }
+            } catch {
+              return false;
+            }
+
+            if (
+              !pasteWithoutFormattingRef.current &&
+              rendererRef.current.clipboard.readMessage(
+                clipboard.getData("text/html"),
+              )
+            ) {
+              return false;
+            }
+            pasteWithoutFormattingRef.current = false;
+            event.preventDefault();
+            attachPastedText(view, plainText);
+            return true;
+          },
           auxclick: (_view, event) => {
             return suppressPromptEditorAnchorActivation(event);
           },
@@ -1956,37 +2024,11 @@ export function PromptBoxInternal({
           if (event.key === "Enter") pendingPhoneEnterDocRef.current = null;
           return handleEditorKeyDownRef.current(event);
         },
+        // 첨부를 먼저 처리하고 인라인으로 붙일 HTML은 서식과 인용을 보존한다.
         handlePaste: (view, event, slice) => {
           const skipThreadLinks = pasteWithoutFormattingRef.current;
           pasteWithoutFormattingRef.current = false;
           const html = event.clipboardData?.getData("text/html") ?? "";
-          const parseLink: ThreadLinkParser = (url) =>
-            rendererRef.current.threadLinks.parse(url);
-          const richClipboard = html.trim()
-            ? promptEditorValueFromRichHtml(html, parseLink)
-            : null;
-          const threadLinkMetadata = (pastedValue: PromptEditorValue) => {
-            const links = richClipboard?.threadLinks ?? [];
-            if (!links.some((link) => link.literal))
-              return { skip: skipThreadLinks };
-            const pastedLinks = findPastedThreadLinkCandidates({
-              text: pastedValue.text,
-              parseLink,
-            });
-            if (
-              pastedLinks.length !== links.length ||
-              pastedLinks.some(
-                (link, index) => link.text !== links[index]?.text,
-              )
-            )
-              return { skip: true };
-            return {
-              skip: skipThreadLinks,
-              literalLinkIndexes: links.flatMap((link, index) =>
-                link.literal ? [index] : [],
-              ),
-            };
-          };
           const attachFiles = onAttachFilesRef.current;
           const clipboardItems = Array.from(event.clipboardData?.items ?? []);
           const pastedFiles = clipboardItems
@@ -2056,34 +2098,44 @@ export function PromptBoxInternal({
             plainText.length >= PASTED_TEXT_ATTACHMENT_MIN_LENGTH
           ) {
             event.preventDefault();
-            const file = new File([plainText], "Pasted text.txt", {
-              type: "text/plain",
-            });
-            attachFilesWithHistoryRef.current([file], (id, currentEditor) => {
-              const previousDoc = currentEditor.state.doc;
-              recordPastedTextHistory(
-                currentEditor,
-                id,
-                promptEditorValueFromPlainText(plainText, promptActions),
-              );
-              if (currentEditor.state.doc.eq(previousDoc)) return;
-              const nextValue = trimTrailingPromptNewlines(
-                promptEditorValueFromDoc(currentEditor.state.doc),
-              );
-              lastSyncedEditorValueRef.current = nextValue;
-              onChangeRef.current(nextValue.text, nextValue.mentions);
-            });
-            view.focus();
+            attachPastedText(view, plainText);
             return true;
           }
 
-          const sliceHasBlockquote = promptEditorSliceHasBlockquote(slice);
-          if (sliceHasBlockquote || plainTextHasQuoteLine(plainText)) {
+          // 인라인 붙여넣기의 스레드 링크는 현재 렌더러가 해석한다.
+          const parseLink: ThreadLinkParser = (url) =>
+            rendererRef.current.threadLinks.parse(url);
+          const richClipboard = html.trim()
+            ? promptEditorValueFromRichHtml(html, parseLink)
+            : null;
+          // 인라인 삽입 시 원문 그대로 남겨야 하는 링크를 표시한다.
+          const threadLinkMetadata = (pastedValue: PromptEditorValue) => {
+            const links = richClipboard?.threadLinks ?? [];
+            if (!links.some((link) => link.literal))
+              return { skip: skipThreadLinks };
+            const pastedLinks = findPastedThreadLinkCandidates({
+              text: pastedValue.text,
+              parseLink,
+            });
+            if (
+              pastedLinks.length !== links.length ||
+              pastedLinks.some(
+                (link, index) => link.text !== links[index]?.text,
+              )
+            )
+              return { skip: true };
+            return {
+              skip: skipThreadLinks,
+              literalLinkIndexes: links.flatMap((link, index) =>
+                link.literal ? [index] : [],
+              ),
+            };
+          };
+
+          if (promptEditorSliceHasBlockquote(slice)) {
             event.preventDefault();
             const pastedValue = trimTrailingPromptNewlines(
-              sliceHasBlockquote
-                ? promptEditorValueFromSlice(slice, view.state.schema)
-                : promptEditorValueFromPlainText(plainText, promptActions),
+              promptEditorValueFromSlice(slice, view.state.schema),
             );
             if (pastedValue.text.length === 0) return true;
 
@@ -2232,6 +2284,16 @@ export function PromptBoxInternal({
     scheduleRevealEditorSelection();
   }, [editor, isPointerCoarse, scheduleRevealEditorSelection]);
 
+  // 이미 표시 중인 빈 문단의 접힌 안내 문구를 갱신한다.
+  useLayoutEffect(() => {
+    if (compactPlaceholderRef.current === compactPlaceholder) return;
+    compactPlaceholderRef.current = compactPlaceholder;
+    if (!editor || placeholderRef.current !== effectivePlaceholder) return;
+    if (editor.view.dom.firstElementChild?.classList.contains("is-editor-empty")) {
+      editor.view.dispatch(editor.state.tr);
+    }
+  }, [compactPlaceholder, editor, effectivePlaceholder]);
+
   useLayoutEffect(() => {
     placeholderRef.current = effectivePlaceholder;
     if (!editor) return;
@@ -2283,6 +2345,7 @@ export function PromptBoxInternal({
     valueRef.current = value;
   }, [value]);
 
+  // 호스트가 보낸 초안 교체는 사용자 편집으로 다시 전달하지 않는다.
   useLayoutEffect(() => {
     if (!editor) return;
     const nextValue = {
@@ -2301,7 +2364,7 @@ export function PromptBoxInternal({
     try {
       skipEditorChangeRef.current = true;
       cancelPromptThreadLinkPaste(editor);
-      editor.commands.setContent(promptEditorContentFromValue(nextValue));
+      editor.commands.setContent(promptEditorDraftContentFromValue(nextValue), { emitUpdate: false });
       lastSyncedEditorValueRef.current = nextValue;
     } finally {
       skipEditorChangeRef.current = false;
@@ -3469,6 +3532,9 @@ export function PromptBoxInternal({
     blurPromptEditor(editorRef.current);
     setFluidOptionsOpen(true);
   };
+  const lastMention = mentionRanges.at(-1);
+  const trailingQuoteStart = lastMention?.kind === "plugin" && lastMention.pluginId === "composer" &&
+    lastMention.provider === EXPLICIT_QUOTE_PROVIDER && lastMention.to === value.length ? lastMention.from : undefined;
   if (fluid) return (
     <form ref={formRef} data-bb-chat-ui-fluid-composer="" data-bb-composer-device={device} data-bb-chat-ui-fluid-view="input" data-promptbox-voice-active={voiceInteractionActive ? "" : undefined}
       data-bb-chat-ui-fluid-voice-only={fluidVoiceActive || undefined}
@@ -3492,6 +3558,7 @@ export function PromptBoxInternal({
         decoration={fluidVoiceWave || voiceWavePresent ? <FluidVoiceWaveform appearance="glow" indicator="bars"
           stream={fluidVoiceWave ? fluidVoiceStream : null} exiting={!fluidVoiceWave} onExited={removeVoiceWave}/> : null}
         draftText={value} draftEditVersion={draftEditVersion.current} editorReady={editor !== null}
+        trailingQuoteStart={trailingQuoteStart}
         toggle={<FluidComposerToggle open={fluidOptionsOpen}
           disabled={composerInputLocked || isSubmitting || showVoiceActionGroup || fluidVoiceActive || picker.open}
           onClick={() => { if (fluidOptionsOpen) closeFluidOptions(); else openFluidOptions(); }}/>}
@@ -3541,7 +3608,9 @@ export function PromptBoxInternal({
           {picker.confirm}
           </div>
         </>}
-        attachments={<><AttachmentPreview attachments={attachments} pendingUploads={pendingUploads} attachmentProjectId={attachmentProjectId}
+        attachments={<>
+          <ComposerQuoteCards editor={editor} locked={composerInputLocked || isSubmitting || picker.open} device={device} />
+          <AttachmentPreview attachments={attachments} pendingUploads={pendingUploads} attachmentProjectId={attachmentProjectId}
           expandedImageIndex={expandedImageIndex} onExpandedImageIndexChange={setExpandedImageIndex} onRemoveAttachment={onUpdateAttachments ? removeAttachment : undefined} />
           {attachmentError ? <div className="mx-3 my-1 text-xs text-destructive">{attachmentError}</div> : null}</>}
         voice={voice && showVoiceActionGroup ? <VoiceRecordingBar isCompact state={renderedVoiceActionState} delivery={voice.delivery} stream={voice.stream}

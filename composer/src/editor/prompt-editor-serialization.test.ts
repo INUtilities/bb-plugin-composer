@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { getSchema } from "@tiptap/core";
+import type { JSONContent } from "@tiptap/react";
 import { promptEditorExtensions } from "./prompt-editor-extensions";
 import { Node, Slice } from "@tiptap/pm/model";
-import { TextSelection } from "@tiptap/pm/state";
+import { EditorState, TextSelection } from "@tiptap/pm/state";
 import type { ComposerMention } from "@get-bb/plugin-sdk/app";
 import {
   promptEditorClipboardTextFromSlice,
   promptEditorContentFromValue,
   promptEditorCopiedSlice,
+  promptEditorDraftContentFromValue,
   promptEditorInlineContentFromValue,
   promptEditorSerializationFromDoc,
   promptEditorValueFromDoc,
@@ -22,6 +24,40 @@ function roundTrip(value: PromptEditorValue): PromptEditorValue {
 }
 
 describe("prompt editor serialization round-trip", () => {
+  it("restores and edits a long draft with literal quote text, blank lines and explicit references", () => {
+    const body = Array.from({ length: 300 }, (_, index) => {
+      if (index === 0) return "> 계산식 😀";
+      return index % 15 === 0 ? "" : `본문 ${index}`;
+    }).join("\n");
+    const text = body + "\n\nfile.ts:12\n\n후속 @thread\n\n";
+    const mentions: ComposerMention[] = [
+      { kind: "plugin", pluginId: "codes", provider: "composer-quote-v1", id: "quote", label: "file.ts:12",
+        from: text.indexOf("file.ts:12"), to: text.indexOf("file.ts:12") + "file.ts:12".length },
+      { kind: "thread", threadId: "thr_123", label: "@thread",
+        from: text.indexOf("@thread"), to: text.indexOf("@thread") + "@thread".length },
+    ];
+    const doc = Node.fromJSON(schema, promptEditorDraftContentFromValue({ text, mentions }));
+    expect(doc.childCount).toBeGreaterThan(1);
+    expect(doc.firstChild?.type.name).toBe("paragraph");
+    expect(promptEditorValueFromDoc(doc)).toEqual({ text, mentions });
+    expect(promptEditorClipboardTextFromSlice(new Slice(doc.content, 0, 0), schema)).toBe(text);
+
+    const inserted = "앞 😀 ";
+    const edited = EditorState.create({ doc }).tr.insertText(inserted, 1).doc;
+    const shifted = mentions.map(mention => ({
+      ...mention, from: mention.from + inserted.length, to: mention.to + inserted.length,
+    }));
+    const cached = promptEditorValueFromDoc(edited);
+    expect(cached).toEqual({ text: inserted + text, mentions: shifted });
+    const { offsetMapping, ...mapped } = promptEditorSerializationFromDoc(edited);
+    expect(mapped).toEqual(cached);
+    for (const mention of shifted) {
+      expect(offsetMapping).toContainEqual(expect.objectContaining({
+        kind: "mention", textFrom: mention.from, textTo: mention.to,
+      }));
+    }
+  });
+
   it.each([
     "hello there\nsecond line",
     "# Title\n- **bold**\n- _italic_\n1. `code`",
@@ -44,23 +80,17 @@ describe("prompt editor serialization round-trip", () => {
     expect(roundTrip(value)).toEqual(value);
   });
 
-  it("canonicalizes a quote followed by a reply with a separator blank", () => {
+  it("leaves a greater-than line and the following reply unchanged", () => {
     const value: PromptEditorValue = { text: "> a\nmy reply", mentions: [] };
-    expect(roundTrip(value)).toEqual({
-      text: "> a\n\nmy reply",
-      mentions: [],
-    });
+    expect(roundTrip(value)).toEqual(value);
   });
 
-  it("canonicalizes two quotes each with a reply", () => {
+  it("preserves literal greater-than symbols between multiple replies", () => {
     const value: PromptEditorValue = {
       text: "> q1\nr1\n> q2\nr2",
       mentions: [],
     };
-    expect(roundTrip(value)).toEqual({
-      text: "> q1\n\nr1\n> q2\n\nr2",
-      mentions: [],
-    });
+    expect(roundTrip(value)).toEqual(value);
   });
 
   it("round-trips a quote with an internal blank line", () => {
@@ -142,11 +172,18 @@ describe("prompt editor clipboard serialization", () => {
 });
 
 describe("promptEditorCopiedSlice", () => {
+  // 실제 HTML 인용 노드를 선택했을 때의 복사 텍스트를 확인한다.
   function copiedText(markdown: string, from: string, to: string): string {
-    const doc = Node.fromJSON(
-      schema,
-      promptEditorContentFromValue({ text: markdown, mentions: [] }),
-    );
+    const [quote, reply] = markdown.split("\n\n");
+    const content: JSONContent[] = [{
+      type: "blockquote",
+      content: [{
+        type: "paragraph",
+        content: promptEditorInlineContentFromValue({ text: quote!.replace(/^> ?/gmu, ""), mentions: [] }),
+      }],
+    }];
+    if (reply) content.push({ type: "paragraph", content: [{ type: "text", text: reply }] });
+    const doc = Node.fromJSON(schema, { type: "doc", content });
     const positionOf = (needle: string): number => {
       let position: number | null = null;
       doc.descendants((node, nodePosition) => {
@@ -200,8 +237,8 @@ describe("promptEditorCopiedSlice", () => {
 });
 
 describe("prompt editor serialization", () => {
-  // Check text and editor positions across a shorter blank-line prefix.
-  it("maps quote text and mentions after a blank quote line", () => {
+  // 본문에서 >가 포함된 빈 줄 뒤의 텍스트와 멘션 범위를 확인한다.
+  it("maps literal greater-than text and mentions after a blank line", () => {
     const prefix = "> 앞😀\n>\n> ";
     const text = prefix + "@thread 끝";
     const mention: ComposerMention = {
@@ -220,12 +257,15 @@ describe("prompt editor serialization", () => {
     expect(value.text).toBe(text);
     expect(value.mentions).toEqual([mention]);
     expect(value.offsetMapping).toEqual([
-      { textFrom: 2, textTo: 5, docFrom: 2, docTo: 5, kind: "text" },
-      { textFrom: mention.from, textTo: mention.to, docFrom: 7, docTo: 8, kind: "mention" },
-      { textFrom: mention.to, textTo: text.length, docFrom: 8, docTo: 10, kind: "text" },
+      { textFrom: 0, textTo: 5, docFrom: 1, docTo: 6, kind: "text" },
+      { textFrom: 6, textTo: 7, docFrom: 7, docTo: 8, kind: "text" },
+      { textFrom: 8, textTo: 10, docFrom: 9, docTo: 11, kind: "text" },
+      { textFrom: mention.from, textTo: mention.to, docFrom: 11, docTo: 12, kind: "mention" },
+      { textFrom: mention.to, textTo: text.length, docFrom: 12, docTo: 14, kind: "text" },
     ]);
   });
 
+  // 실제 인용 블록의 연속 줄바꿈과 멘션 위치를 확인한다.
   it("keeps mappings on the correct sides of consecutive quote line breaks", () => {
     const before = "앞\n>\n>\n> ";
     const between = "😀\n>\n>\n> ";
@@ -239,10 +279,29 @@ describe("prompt editor serialization", () => {
       threadId: "thr_123",
       label: "@thread",
     };
-    const doc = Node.fromJSON(
-      schema,
-      promptEditorContentFromValue({ text, mentions: [mention] }),
-    );
+    const quoteText = "\n\n😀\n\n\n@thread\n";
+    const quoteMentionStart = quoteText.indexOf(mention.label);
+    const doc = Node.fromJSON(schema, {
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: "앞" }] },
+        {
+          type: "blockquote",
+          content: [{
+            type: "paragraph",
+            content: promptEditorInlineContentFromValue({
+              text: quoteText,
+              mentions: [{
+                ...mention,
+                from: quoteMentionStart,
+                to: quoteMentionStart + mention.label.length,
+              }],
+            }),
+          }],
+        },
+        { type: "paragraph", content: [{ type: "text", text: "뒤" }] },
+      ],
+    });
 
     expect(promptEditorSerializationFromDoc(doc)).toEqual({
       text,
@@ -256,11 +315,21 @@ describe("prompt editor serialization", () => {
     });
   });
 
+  // 실제 인용 블록에서 내용 없는 줄은 텍스트 위치를 만들지 않는다.
   it.each([">", ">\n>\n>"])("serializes empty quote lines without text mappings: %j", (text) => {
-    const doc = Node.fromJSON(
-      schema,
-      promptEditorContentFromValue({ text, mentions: [] }),
-    );
+    const doc = Node.fromJSON(schema, {
+      type: "doc",
+      content: [{
+        type: "blockquote",
+        content: [{
+          type: "paragraph",
+          content: promptEditorInlineContentFromValue({
+            text: "\n".repeat(text.split("\n").length - 1),
+            mentions: [],
+          }),
+        }],
+      }],
+    });
 
     expect(promptEditorSerializationFromDoc(doc)).toEqual({
       text,
