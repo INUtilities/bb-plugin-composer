@@ -70,6 +70,33 @@ it.each([false, true])('keeps expanded body and rechecks new width after an appe
   bounds.mockRestore();
  }
 });
+
+
+// 복원할 문단이 이미 여러 줄이면 편집기 연결 전후의 배치를 유지하고 빈 초안은 접는다.
+it('keeps a restored quote and paragraph multiline on mount and collapses after a host clear',()=>{
+ vi.stubGlobal('ResizeObserver',class{observe(){}disconnect(){}});
+ const bounds=vi.spyOn(HTMLElement.prototype,'getBoundingClientRect').mockImplementation(function(this:HTMLElement){
+  const height=this.classList.contains('ProseMirror')?Math.max(24,this.childElementCount*24):48;
+  return {left:0,top:0,width:400,height} as DOMRect;
+ });
+ // 실제 편집기보다 먼저 표시되는 셸과 뒤이어 연결되는 문단을 그린다.
+ const draw=(lines:readonly string[]|null)=><FluidComposerBody
+  draftText={lines?.join('\n')??'첫 줄\n다음 줄'} editorReady={lines!==null} initialMultiline
+  editor={lines===null?null:<div className="ProseMirror" style={{lineHeight:'24px'}}>
+   {lines.length?<><blockquote><p>{lines[0]}</p></blockquote>{lines.slice(1).map(line=><p key={line}>{line}</p>)}</>:<p/>}
+  </div>}
+  options={<button>옵션</button>} actions={<button>전송</button>} attachments={null}/>;
+ const v=render(draw(null));
+ const row=v.container.querySelector('[data-bb-chat-ui-fluid-row]');
+ try{
+  expect(row?.getAttribute('data-multiline')).toBe('true');
+  v.rerender(draw(['첫 줄','다음 줄']));
+  expect(row?.getAttribute('data-multiline')).toBe('true');
+  v.rerender(draw([]));
+  act(()=>vi.advanceTimersByTime(20));
+  expect(row?.getAttribute('data-multiline')).toBe('false');
+ }finally{v.unmount();bounds.mockRestore();}
+});
 // 가로 이동이 클 때도 글을 clip 밖으로 튕기지 않고 후속 입력을 바로 받는다.
 it.each([[52,FLUID_COMPOSER_INPUT_EASING],[252,EASE.out]] as const)('keeps the height curve and releases the moving caret from x=%i',(startX,growEase)=>{
  let lines=1;
