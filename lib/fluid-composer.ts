@@ -67,10 +67,6 @@ ${threadComposerFooter}::after {
 ${phoneFooterOwner} {
   display:flex; flex-direction:column; reading-flow:flex-visual;
 }
-/* 기존 떠 있는 피드백 버튼이 표시되면 하단 액션의 화면 위치를 유지한다. */
-html[data-bb-chat-ui-root-device="phone"]:has([data-agentation-root]:not([hidden])) ${phoneFooterOwner} {
-  padding-block-end:2.75rem;
-}
 ${phoneFooterOwner} > ${nativeFooter} {
   order:0; position:relative; z-index:0;
   margin:0 8px -13px; padding:0 6px 13px; gap:4px;
