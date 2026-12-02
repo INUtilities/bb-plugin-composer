@@ -42,7 +42,7 @@ import type { Node as ProseMirrorNode, Slice } from "@tiptap/pm/model";
 import { CommandManager } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import { TextSelection } from "@tiptap/pm/state";
-import type { EditorView } from "@tiptap/pm/view";
+import type { EditorProps, EditorView } from "@tiptap/pm/view";
 import { useEditor, type Editor } from "@tiptap/react";
 import { nanoid } from "nanoid";
 import {
@@ -1438,6 +1438,11 @@ export function PromptBoxInternal({
   const decorationSources = renderer.decorationSources;
   const decorationSourcesRef = useRef(decorationSources);
   decorationSourcesRef.current = decorationSources;
+  const appliedDecorations = useRef<{
+    editor: Editor;
+    scope: string;
+    sources: typeof decorationSources;
+  } | null>(null);
   const focusScopeKey = history?.resetKey;
   // 대화를 바꾸면 이전 패널만 닫고 입력 DOM은 유지한다.
   useLayoutEffect(() => { setFluidOptionsOpen(false); }, [composerScopeKey, composerKey]);
@@ -1730,6 +1735,7 @@ export function PromptBoxInternal({
         triggerKeyRef.current = nextKey;
         setSelectedSuggestionKey(null);
       }
+      if (!nextTrigger && composerMenuRef.current === null) return;
       setComposerMenu(
         nextTrigger
           ? { kind: "suggestions", trigger: nextTrigger }
@@ -1780,8 +1786,10 @@ export function PromptBoxInternal({
     // oxlint-disable-next-line react/exhaustive-deps -- value/mentionRanges are read once per editor instance on purpose (see above).
   }, []);
 
+  const promptActionsRef = useRef(promptActions);
+  promptActionsRef.current = promptActions;
   // 큰 텍스트를 파일로 첨부하고 실행 취소로 본문을 복원할 수 있게 한다.
-  const attachPastedText = (view: EditorView, plainText: string) => {
+  const attachPastedText = useCallback((view: EditorView, plainText: string) => {
     const file = new File([plainText], "Pasted text.txt", {
       type: "text/plain",
     });
@@ -1791,7 +1799,7 @@ export function PromptBoxInternal({
       recordPastedTextHistory(
         currentEditor,
         id,
-        promptEditorValueFromPlainText(plainText, promptActions),
+        promptEditorValueFromPlainText(plainText, promptActionsRef.current),
       );
       if (currentEditor.state.doc.eq(previousDoc)) return;
       const nextValue = trimTrailingPromptNewlines(
@@ -1801,23 +1809,17 @@ export function PromptBoxInternal({
       onChangeRef.current(nextValue.text, nextValue.mentions);
     });
     view.focus();
-  };
+  }, []);
 
-  const editor = useEditor(
-    {
-      extensions: editorExtensions,
-      content: initialEditorContent.content,
-      immediatelyRender: false,
-      editorProps: {
+  const modifierShortcut = modifierSubmitAction?.shortcut.ariaKeyshortcuts;
+  // 초안이 바뀔 때 같은 props를 다시 설치하면 Tiptap이 편집기 뷰를 다시 갱신한다.
+  const editorProps = useMemo<EditorProps>(
+    () => {
+      return {
         attributes: {
           "aria-label": effectivePlaceholder,
           "data-placeholder": effectivePlaceholder,
-          ...(modifierSubmitAction
-            ? {
-                "aria-keyshortcuts":
-                  modifierSubmitAction.shortcut.ariaKeyshortcuts,
-              }
-            : {}),
+          ...(modifierShortcut === undefined ? {} : { "aria-keyshortcuts": modifierShortcut }),
           autocomplete: "off",
           class: cn(
             "min-h-full whitespace-pre-wrap break-words outline-none",
@@ -1832,7 +1834,7 @@ export function PromptBoxInternal({
         clipboardTextSerializer: (slice, view) =>
           promptEditorClipboardTextFromSlice(slice, view.state.schema),
         handleDOMEvents: {
-          // 같은 캐럿을 확인한 대용량 일반 텍스트만 기본 클립보드 파싱 전에 첨부한다.
+          // 브라우저와 편집기 선택이 일치하면 첨부할 일반 텍스트의 HTML을 읽지 않는다.
           paste: (view, event) => {
             const clipboard = event.clipboardData;
             if (
@@ -1857,21 +1859,24 @@ export function PromptBoxInternal({
             const editorSelection = view.state.selection;
             const browserSelection = view.dom.ownerDocument.getSelection();
             if (
-              !editorSelection.empty ||
-              !browserSelection?.isCollapsed ||
-              !browserSelection.anchorNode ||
-              !view.dom.contains(browserSelection.anchorNode)
+              !(editorSelection instanceof TextSelection) ||
+              !browserSelection || browserSelection.rangeCount !== 1 ||
+              browserSelection.isCollapsed !== editorSelection.empty ||
+              !browserSelection.anchorNode || !browserSelection.focusNode ||
+              !view.dom.contains(browserSelection.anchorNode) ||
+              !view.dom.contains(browserSelection.focusNode)
             ) {
               return false;
             }
             try {
-              if (
-                view.posAtDOM(
-                  browserSelection.anchorNode,
-                  browserSelection.anchorOffset,
-                ) !== editorSelection.from
-              ) {
-                return false;
+              const anchor = view.posAtDOM(browserSelection.anchorNode, browserSelection.anchorOffset, editorSelection.empty ? -1 : 1);
+              if (editorSelection.empty) {
+                if (anchor !== editorSelection.from) return false;
+              } else {
+                const head = view.posAtDOM(browserSelection.focusNode, browserSelection.focusOffset, 1);
+                const { doc } = view.state;
+                // 브라우저가 편집기 루트 전체를 선택하면 문단 내부의 경계로 맞춘다.
+                if (!TextSelection.between(doc.resolve(anchor), doc.resolve(head)).eq(editorSelection)) return false;
               }
             } catch {
               return false;
@@ -2164,7 +2169,7 @@ export function PromptBoxInternal({
 
           const pastedValue = promptEditorValueFromClipboardPaste(
             event.clipboardData ?? null,
-            promptActions,
+            promptActionsRef.current,
             richClipboard,
           );
           if (pastedValue === null) {
@@ -2183,10 +2188,22 @@ export function PromptBoxInternal({
             .run();
           return true;
         },
-      },
-      onCreate({ editor: createdEditor }) {
-        editorRef.current = createdEditor;
+      };
+    },
+    [attachPastedText, dismissComposerMenu, editorEnterKeyHint, effectivePlaceholder, id, isIPadOSWebKitDevice, modifierShortcut],
+  );
+
+  const editor = useEditor(
+    {
+      extensions: editorExtensions,
+      content: initialEditorContent.content,
+      // BB 슬롯은 브라우저에서 마운트된다. 첫 commit에 편집기도 함께 연결한다.
+      immediatelyRender: typeof window !== "undefined",
+      editorProps,
+      onBeforeCreate({ editor: createdEditor }) {
+        // 최초 문서 생성에 이 초안과 강조 규칙이 이미 쓰인다.
         lastSyncedEditorValueRef.current = initialEditorContent.value;
+        appliedDecorations.current = { editor: createdEditor, scope: composerScopeKey, sources: decorationSources };
       },
       onSelectionUpdate({ editor: updatedEditor, transaction }) {
         if (transaction.docChanged) return;
@@ -2249,7 +2266,7 @@ export function PromptBoxInternal({
     if (!moved) pending.selection.restoreComposerFocus();
   }, [fluidOptionsOpen, composerScopeKey, composerKey]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     editorRef.current = editor;
     return () => {
       editorRef.current = null;
@@ -2268,6 +2285,9 @@ export function PromptBoxInternal({
 
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
+    const previous = appliedDecorations.current;
+    if (previous?.editor === editor && previous.scope === composerScopeKey && previous.sources === decorationSources) return;
+    appliedDecorations.current = { editor, scope: composerScopeKey, sources: decorationSources };
     refreshPromptDecorations(editor);
   }, [composerScopeKey, decorationSources, editor]);
 
@@ -3558,6 +3578,7 @@ export function PromptBoxInternal({
         decoration={fluidVoiceWave || voiceWavePresent ? <FluidVoiceWaveform appearance="glow" indicator="bars"
           stream={fluidVoiceWave ? fluidVoiceStream : null} exiting={!fluidVoiceWave} onExited={removeVoiceWave}/> : null}
         draftText={value} draftEditVersion={draftEditVersion.current} editorReady={editor !== null}
+        initialMultiline={(initialEditorContent.content.content?.length ?? 0) > 1}
         trailingQuoteStart={trailingQuoteStart}
         toggle={<FluidComposerToggle open={fluidOptionsOpen}
           disabled={composerInputLocked || isSubmitting || showVoiceActionGroup || fluidVoiceActive || picker.open}

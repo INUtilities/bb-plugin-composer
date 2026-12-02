@@ -2,13 +2,10 @@ export { thirdPartyComposerNotices } from "./composer/notices";
 export { thirdPartyChatUiNotice } from "./lib/chat-ui-notice";
 import { definePluginApp, type PluginMessageActionContext } from "@get-bb/plugin-sdk/app";
 import { useInsertionEffect } from "react";
-import { z } from "zod";
 import { FluidComposer } from "./composer/FluidComposer";
 import { DeviceChromeBridge } from "./lib/device-chrome";
 import { injectFluidComposer } from "./lib/fluid-composer";
-import { EXPLICIT_QUOTE_PROVIDER, saveComposerQuoteOutput } from "./lib/explicit-quotes";
-
-const savedQuoteResponse = z.object({ ok: z.literal(true), result: saveComposerQuoteOutput });
+import { EXPLICIT_QUOTE_PROVIDER } from "./lib/explicit-quotes";
 
 // 자식이 첫 높이를 재기 전에 스타일을 준비하고 선택된 컴포저 수명에만 연결한다.
 export function Composer() {
@@ -29,6 +26,7 @@ async function addChatQuote({ composer, selectedText, message }: PluginMessageAc
     body: JSON.stringify({ text }),
   });
   if (!response.ok) throw new Error("인용을 저장하지 못했습니다.");
+  const { savedQuoteResponse } = await import("./lib/explicit-quote-schemas");
   const { result } = savedQuoteResponse.parse(await response.json());
   composer.insert([{ provider: EXPLICIT_QUOTE_PROVIDER, id: result.id, label }], { at: "end", block: true });
   composer.focus();

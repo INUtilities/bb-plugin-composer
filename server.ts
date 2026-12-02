@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { EXPLICIT_QUOTE_PROVIDER, readComposerQuoteOutput, saveComposerQuoteOutput } from "./lib/explicit-quotes";
+import { EXPLICIT_QUOTE_PROVIDER } from "./lib/explicit-quotes";
+import { readComposerQuoteOutput, saveComposerQuoteOutput } from "./lib/explicit-quote-schemas";
 
 // 컴포저 설정과 채팅에서 선택한 인용 원문을 등록한다.
 export default function registerComposerServer(bb: BbPluginApi) {

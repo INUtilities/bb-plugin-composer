@@ -24,6 +24,7 @@
     "composer/**/*.tsx",
     "composer/**/*.ts",
     "tests/**/*.tsx",
+    "benchmarks/**/*.tsx",
     "vitest.config.ts"
   ],
   "exclude": [

@@ -58,14 +58,14 @@
     {
       "source": "composer/FluidComposerBody.test.tsx",
       "destination": "composer/FluidComposerBody.test.tsx",
-      "sha256": "d4a884d8d30738d0666c7b77179a4be2fbc041b9d94c3edee2abb029493bfb42",
+      "sha256": "8b325f62b3b9cde88dce6c14e4fd27ff35ce2f288907fc576062fa6d06e492f9",
       "sourceSha256": "100675e790bdf672401a542f5ddfcac89336cc515d63b880f85f9978fc8736ba",
       "integrationOverlay": true
     },
     {
       "source": "composer/FluidComposerBody.tsx",
       "destination": "composer/FluidComposerBody.tsx",
-      "sha256": "8cb2db5f0774ed952d2fa3e7e5c4f8eec4fee9862dd1b7d1e21151bd0241da97",
+      "sha256": "26c2805d4138610157b32736061ec04191f31170de6665558b175a1bc847cd2a",
       "sourceSha256": "c197522d8ac0c0c00c1905412f422ff8d7a651c1d97b2e8f50cd94afbb331632",
       "integrationOverlay": true
     },
@@ -302,7 +302,7 @@
     {
       "source": "composer/src/PromptBoxInternal.tsx",
       "destination": "composer/src/PromptBoxInternal.tsx",
-      "sha256": "1184227997c15cd45ae6177c8552dc44e998a12804d0bfe22c6f83f36556f067",
+      "sha256": "f76d557cfd6ea9de535c63c9ff3ae7664644c258dbba1de8ae73dfac7c3dc1c2",
       "sourceSha256": "fa3b85470e5b81c2e16800a4136bb46d666987bba1a19c8112e8b021d0f51111",
       "integrationOverlay": true
     },
@@ -363,13 +363,13 @@
     {
       "source": "composer/src/editor/prompt-decoration-extension.test.ts",
       "destination": "composer/src/editor/prompt-decoration-extension.test.ts",
-      "sha256": "72bacff7a6946c71fbabdd939d888cf163c321434d22360a20a74cedea5486a3",
+      "sha256": "2f47decde2e00e51a565c8f0674dc686d5c75fcea444b3ffb209d9050f4dbe28",
       "sourceSha256": "72bacff7a6946c71fbabdd939d888cf163c321434d22360a20a74cedea5486a3"
     },
     {
       "source": "composer/src/editor/prompt-decoration-extension.ts",
       "destination": "composer/src/editor/prompt-decoration-extension.ts",
-      "sha256": "ebdf1fbb9a30ac4a262bdf878e9cf110ff759d65db5c0b9cbcdbe945b829bc1b",
+      "sha256": "af093085d122abe954fc15512598645662487a02c88676e66e358f0ea4e88a86",
       "sourceSha256": "6ae5ee1f7777a7900ecdc54bdbfa461b283cf7ffb716aca1f3c89e6fccd65a74",
       "integrationOverlay": true
     },
@@ -451,7 +451,7 @@
     {
       "source": "composer/src/editor/prompt-thread-link-paste.ts",
       "destination": "composer/src/editor/prompt-thread-link-paste.ts",
-      "sha256": "144ba4b288cbca49daca2059104b8355a16f67345894383e89b5444cb94cf98a",
+      "sha256": "0c611747dd61622126a317c84ce55d45935dfd702124f3767da5c801bdf20d41",
       "sourceSha256": "144ba4b288cbca49daca2059104b8355a16f67345894383e89b5444cb94cf98a"
     },
     {
@@ -475,7 +475,7 @@
     {
       "source": "composer/src/mentions/find-active-trigger.ts",
       "destination": "composer/src/mentions/find-active-trigger.ts",
-      "sha256": "fe762f098f91ff483b3f8873a8f5f012a1d8ec4ab17f326a86da58210beacdd1",
+      "sha256": "3de3a8f57b1b5e312cd1f68900485db74aa00a29d7fd6a9a092ee36089161f7c",
       "sourceSha256": "fe762f098f91ff483b3f8873a8f5f012a1d8ec4ab17f326a86da58210beacdd1"
     },
     {
