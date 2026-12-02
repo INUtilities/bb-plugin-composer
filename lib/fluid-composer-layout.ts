@@ -8,7 +8,8 @@ export function needsFullWidthComposer(row: HTMLElement, editor: HTMLElement, op
   if (rowWidth <= 0) return false;
   const lineHeight = pixels(win.getComputedStyle(editor).lineHeight) || 24;
   const tallerThanOneLine = editor.getBoundingClientRect().height > lineHeight + 1;
-  if (tallerThanOneLine && (editor.childElementCount > 1 || editor.querySelector('br:not(.ProseMirror-trailingBreak)'))) return true;
+  if (tallerThanOneLine && (editor.childElementCount > 1 ||
+    editor.querySelector('br:not(.ProseMirror-trailingBreak, [data-promptbox-quote-source])'))) return true;
 
   const rowStyle = win.getComputedStyle(row);
   const label = options.querySelector<HTMLElement>('[data-bb-chat-ui-fluid-effort]:not([data-bb-chat-ui-fluid-effort-peek]) > [data-bb-chat-ui-fluid-effort-label]');

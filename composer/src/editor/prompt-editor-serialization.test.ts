@@ -3,12 +3,13 @@ import { getSchema } from "@tiptap/core";
 import type { JSONContent } from "@tiptap/react";
 import { promptEditorExtensions } from "./prompt-editor-extensions";
 import { Node, Slice } from "@tiptap/pm/model";
-import { TextSelection } from "@tiptap/pm/state";
+import { EditorState, TextSelection } from "@tiptap/pm/state";
 import type { ComposerMention } from "@get-bb/plugin-sdk/app";
 import {
   promptEditorClipboardTextFromSlice,
   promptEditorContentFromValue,
   promptEditorCopiedSlice,
+  promptEditorDraftContentFromValue,
   promptEditorInlineContentFromValue,
   promptEditorSerializationFromDoc,
   promptEditorValueFromDoc,
@@ -23,6 +24,40 @@ function roundTrip(value: PromptEditorValue): PromptEditorValue {
 }
 
 describe("prompt editor serialization round-trip", () => {
+  it("restores and edits a long draft with literal quote text, blank lines and explicit references", () => {
+    const body = Array.from({ length: 300 }, (_, index) => {
+      if (index === 0) return "> 계산식 😀";
+      return index % 15 === 0 ? "" : `본문 ${index}`;
+    }).join("\n");
+    const text = body + "\n\nfile.ts:12\n\n후속 @thread\n\n";
+    const mentions: ComposerMention[] = [
+      { kind: "plugin", pluginId: "codes", provider: "composer-quote-v1", id: "quote", label: "file.ts:12",
+        from: text.indexOf("file.ts:12"), to: text.indexOf("file.ts:12") + "file.ts:12".length },
+      { kind: "thread", threadId: "thr_123", label: "@thread",
+        from: text.indexOf("@thread"), to: text.indexOf("@thread") + "@thread".length },
+    ];
+    const doc = Node.fromJSON(schema, promptEditorDraftContentFromValue({ text, mentions }));
+    expect(doc.childCount).toBeGreaterThan(1);
+    expect(doc.firstChild?.type.name).toBe("paragraph");
+    expect(promptEditorValueFromDoc(doc)).toEqual({ text, mentions });
+    expect(promptEditorClipboardTextFromSlice(new Slice(doc.content, 0, 0), schema)).toBe(text);
+
+    const inserted = "앞 😀 ";
+    const edited = EditorState.create({ doc }).tr.insertText(inserted, 1).doc;
+    const shifted = mentions.map(mention => ({
+      ...mention, from: mention.from + inserted.length, to: mention.to + inserted.length,
+    }));
+    const cached = promptEditorValueFromDoc(edited);
+    expect(cached).toEqual({ text: inserted + text, mentions: shifted });
+    const { offsetMapping, ...mapped } = promptEditorSerializationFromDoc(edited);
+    expect(mapped).toEqual(cached);
+    for (const mention of shifted) {
+      expect(offsetMapping).toContainEqual(expect.objectContaining({
+        kind: "mention", textFrom: mention.from, textTo: mention.to,
+      }));
+    }
+  });
+
   it.each([
     "hello there\nsecond line",
     "# Title\n- **bold**\n- _italic_\n1. `code`",

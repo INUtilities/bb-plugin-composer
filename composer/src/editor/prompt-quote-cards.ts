@@ -15,20 +15,35 @@ export type PromptQuoteCard = {
   method: NonNullable<ReturnType<typeof quoteReadMethod>>;
 };
 
+const quotesByBlock = new WeakMap<ProseMirrorNode, readonly PromptQuoteCard[]>();
 const quotesByDocument = new WeakMap<ProseMirrorNode, readonly PromptQuoteCard[]>();
 export const promptQuoteRemovalKey = new PluginKey("promptQuoteRemoval");
 
-// 편집 문서에서 인용으로 등록된 멘션만 문서 순서대로 읽는다.
-export function promptQuoteCards(doc: ProseMirrorNode): readonly PromptQuoteCard[] {
-  const cached = quotesByDocument.get(doc);
+// 편집되지 않은 문단에서는 문단 내부의 인용 위치를 재사용한다.
+function quotesInBlock(block: ProseMirrorNode): readonly PromptQuoteCard[] {
+  const cached = quotesByBlock.get(block);
   if (cached) return cached;
   const cards: PromptQuoteCard[] = [];
-  doc.descendants((node, from) => {
+  block.descendants((node, offset) => {
     if (node.type.name !== "mention") return;
     const mention = parsePromptEditorMentionAttrs(node.attrs)?.mention;
     if (mention?.kind !== "plugin") return;
     const method = quoteReadMethod(mention);
-    if (method) cards.push({ from, node, label: mention.label, mention, method });
+    if (method) cards.push({ from: offset + 1, node, label: mention.label, mention, method });
+  });
+  quotesByBlock.set(block, cards);
+  return cards;
+}
+
+// 문단 앞에서 일어난 편집을 현재 인용 위치에 반영한다.
+export function promptQuoteCards(doc: ProseMirrorNode): readonly PromptQuoteCard[] {
+  const cached = quotesByDocument.get(doc);
+  if (cached) return cached;
+  const cards: PromptQuoteCard[] = [];
+  doc.forEach((block, offset) => {
+    for (const card of quotesInBlock(block)) {
+      cards.push(offset === 0 ? card : { ...card, from: offset + card.from });
+    }
   });
   quotesByDocument.set(doc, cards);
   return cards;
@@ -48,7 +63,15 @@ const quoteLayoutByDocument = new WeakMap<ProseMirrorNode, QuoteLayout>();
 function quoteCardLayout(doc: ProseMirrorNode, cards: readonly PromptQuoteCard[]): QuoteLayout {
   const cached = quoteLayoutByDocument.get(doc);
   if (cached) return cached;
-  const mentionPositions = new Set(cards.map(card => card.from));
+  const paragraphs = new Map<number, Set<number>>();
+  for (const { from } of cards) {
+    const position = doc.resolve(from);
+    if (position.depth !== 1 || position.parent.type.name !== "paragraph") continue;
+    const start = position.before();
+    let mentions = paragraphs.get(start);
+    if (!mentions) paragraphs.set(start, mentions = new Set());
+    mentions.add(from);
+  }
   const spacing: Decoration[] = [];
   const removals = new Map<number, QuoteRange>();
   const hidden = { "data-promptbox-quote-source": "spacing" };
@@ -60,8 +83,8 @@ function quoteCardLayout(doc: ProseMirrorNode, cards: readonly PromptQuoteCard[]
     const span = removals.get(onlyQuote);
     removals.set(onlyQuote, { from: Math.min(from, span?.from ?? from), to: Math.max(to, span?.to ?? to) });
   };
-  doc.forEach((paragraph, position) => {
-    if (paragraph.type.name !== "paragraph") return;
+  for (const [position, mentionPositions] of paragraphs) {
+    const paragraph = doc.nodeAt(position)!;
     const lines: DraftLine[] = [];
     let line: DraftLine = { quotePositions: [], hasBody: false, spaces: [] };
     paragraph.forEach((node, offset) => {
@@ -95,7 +118,7 @@ function quoteCardLayout(doc: ProseMirrorNode, cards: readonly PromptQuoteCard[]
       }
       first = end;
     }
-  });
+  }
   const layout = { spacing, removals };
   quoteLayoutByDocument.set(doc, layout);
   return layout;
@@ -107,16 +130,20 @@ export function promptQuoteRemoval(doc: ProseMirrorNode, card: PromptQuoteCard):
   const to = card.from + card.node.nodeSize;
   return { from: Math.min(card.from, spaces?.from ?? card.from), to: Math.max(to, spaces?.to ?? to) };
 }
-
+const decorationsByDocument = new WeakMap<ProseMirrorNode, DecorationSet>();
 
 // 인용 카드를 표시하는 동안 편집기 안의 저장용 멘션만 숨긴다.
 function quoteCardDecorations(doc: ProseMirrorNode) {
   const cards = promptQuoteCards(doc);
   if (cards.length === 0) return DecorationSet.empty;
+  const cached = decorationsByDocument.get(doc);
+  if (cached) return cached;
   const decorations = cards.map(({ node, from }) => Decoration.node(from, from + node.nodeSize, {
     "data-promptbox-quote-source": "mention",
   }));
-  return DecorationSet.create(doc, [...decorations, ...quoteCardLayout(doc, cards).spacing]);
+  const result = DecorationSet.create(doc, [...decorations, ...quoteCardLayout(doc, cards).spacing]);
+  decorationsByDocument.set(doc, result);
+  return result;
 }
 
 // 다시 구문 분석한 인용도 같은 원문 참조로 비교한다.

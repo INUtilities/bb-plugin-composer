@@ -76,7 +76,16 @@ test('uses the compact model and effort widths when a phone draft can return to 
   f.editor.innerHTML = '<p>first<br>second</p>';
   f.height(48);
   f.text(60);
+  let controlWidthReads = 0;
+  options.querySelectorAll('button:first-child, [data-bb-chat-ui-fluid-effort-label]').forEach(control => {
+   const measure = control.getBoundingClientRect.bind(control);
+   control.getBoundingClientRect = () => { controlWidthReads++; return measure(); };
+  });
   assert.equal(f.probe(), true, 'an explicit line break must stay expanded');
+  assert.equal(controlWidthReads, 0);
+  f.editor.innerHTML = '<p>first<br data-promptbox-quote-source="spacing">second</p>';
+  assert.equal(f.probe(), false, 'a hidden quote separator leaves automatic wrapping to the compact fit check');
+  assert.equal(controlWidthReads, 2);
  } finally { f.dom.window.close(); }
 });
 
