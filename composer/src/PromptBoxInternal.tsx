@@ -41,7 +41,7 @@ import {
 import type { Node as ProseMirrorNode, Slice } from "@tiptap/pm/model";
 import { CommandManager } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
-import { TextSelection } from "@tiptap/pm/state";
+import { PluginKey, TextSelection } from "@tiptap/pm/state";
 import type { EditorProps, EditorView } from "@tiptap/pm/view";
 import { useEditor, type Editor } from "@tiptap/react";
 import { nanoid } from "nanoid";
@@ -631,6 +631,8 @@ function promptEditorValueFromPlainText(
     promptActions,
   );
 }
+
+const blockquotePasteKey = new PluginKey("composerBlockquotePaste");
 
 function promptEditorSliceHasBlockquote(slice: Slice): boolean {
   let hasBlockquote = false;
@@ -2156,26 +2158,19 @@ function PromptBox({
             );
             if (pastedValue.text.length === 0) return true;
 
-            const currentEditor = editorRef.current;
             const pastedContent =
               promptEditorContentFromValue(pastedValue).content ?? [];
-            currentEditor
+            editorRef.current
               ?.chain()
               .focus()
               .insertContent(pastedContent)
               .setMeta("uiEvent", "paste")
+              .setMeta(blockquotePasteKey, true)
               .setMeta(
                 promptThreadLinkPasteKey,
                 threadLinkMetadata(pastedValue),
               )
               .run();
-            if (currentEditor && !currentEditor.isDestroyed) {
-              const nextValue = trimTrailingPromptNewlines(
-                promptEditorValueFromDoc(currentEditor.state.doc),
-              );
-              lastSyncedEditorValueRef.current = nextValue;
-              onChangeRef.current(nextValue.text, nextValue.mentions);
-            }
             return true;
           }
 
@@ -2242,7 +2237,11 @@ function PromptBox({
                 end: transaction.mapping.map(dismissedTrigger.end, -1),
               };
         }
-        const nextValue = promptEditorValueFromDoc(updatedEditor.state.doc);
+        const editorValue = promptEditorValueFromDoc(updatedEditor.state.doc);
+        // 인용 붙여넣기의 끝 줄바꿈은 초안에 게시할 때만 제거한다.
+        const nextValue = transaction.getMeta(blockquotePasteKey) === true
+          ? trimTrailingPromptNewlines(editorValue)
+          : editorValue;
         lastSyncedEditorValueRef.current = nextValue;
         onChangeRef.current(nextValue.text, nextValue.mentions);
         syncTriggerStateRef.current(updatedEditor);
