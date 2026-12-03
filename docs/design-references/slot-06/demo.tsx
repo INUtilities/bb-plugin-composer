@@ -17,7 +17,7 @@ function Demo(){
  return <main><header><span className="eyebrow">COMPOSER / EXPERIMENT 06</span><h1>모델을 돌려 고르기</h1><p>설정 버튼을 눌러 Provider · 모델 · Effort를 선택하세요.<br/>체크하면 데모에만 적용됩니다.</p></header>
  <div className="stage" data-bb-plugin="composer"><div data-promptbox-shell="" className="shell">
  <form ref={form} data-bb-chat-ui-fluid-composer="" onSubmit={event=>event.preventDefault()}>
- <FluidComposerPicker formRef={form} onOpen={()=>setNotice('')} onError={setNotice}>{picker=><>
+ <FluidComposerPicker device={device} formRef={form} onOpen={()=>setNotice('')} onError={setNotice}>{picker=><>
   <div data-bb-chat-ui-slot-toolbar="">{picker.modeToggle}</div>
   <FluidComposerBody draftText={text} editor={<div data-promptbox-editor-scroll=""><div className="ProseMirror" contentEditable suppressContentEditableWarning aria-label="데모 초안" role="textbox" aria-multiline="true" onInput={event=>setText(event.currentTarget.innerText)} data-placeholder="초안을 입력해 보세요"/></div>}
    options={picker.enabled?picker.trigger:<button type="button" aria-label="Provider, model and reasoning" onClick={()=>setNotice('기본 모드에서는 기존 모델 메뉴를 사용합니다.')}>{state.selection.model}</button>}

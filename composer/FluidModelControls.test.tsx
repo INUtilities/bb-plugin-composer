@@ -16,7 +16,7 @@ function mount(options: { levels?: string[]; load?: () => Promise<any>; scope?: 
  const error=vi.fn();
  const selection=options.selection ?? {providerId:'provider',model:'model',reasoningLevel:'medium'};
  const scope=options.scope ?? {kind:'new-thread',projectId:'project'};
- const view=renderSlot({component:()=> <div data-bb-chat-ui-fluid-row={options.singleLine ? '':undefined} data-multiline={options.singleLine ? 'false':undefined}><FluidModelControls controls={options.controls ?? <button type="button">모델 선택</button>} onError={error}/></div>},{},{composer:{scope,selection,text:'남길 초안'},sdk:{providers:{models},threads:{get:get as any}}});
+ const view=renderSlot({component:()=> <div data-bb-chat-ui-fluid-row={options.singleLine ? '':undefined} data-multiline={options.singleLine ? 'false':undefined}><FluidModelControls device="desktop" controls={options.controls ?? <button type="button">모델 선택</button>} onError={error}/></div>},{},{composer:{scope,selection,text:'남길 초안'},sdk:{providers:{models},threads:{get:get as any}}});
  return {view,models,get,error};
 }
 
@@ -102,7 +102,7 @@ it('aborts late discovery on a scope change without applying a stale selection',
 it('hides the model caret and duplicate reasoning summary while retaining model, tier and menu',()=>{
  const stop=injectFluidComposer(document),clicked=vi.fn();
  const controls=<><button type="button" aria-label="Provider, model and reasoning" onClick={clicked}><span className="contents" title="Model v2 · Medium reasoning"><svg data-tier-icon=""/><span data-model-base="">Model</span><span data-model-tag="">v2</span><span data-promptbox-hide-compact="" data-native-effort="">Medium</span></span><svg data-caret="" data-icon="ChevronDown"/><span data-shortcut="">shortcut</span></button><button type="button" aria-label="Provider, model and reasoning loading" disabled><span className="contents"><svg/><span className="sr-only">Loading models</span><div data-model-loading-placeholder="trigger-reasoning"/><div data-model-loading-placeholder="trigger-model"/></span></button><div role="dialog" aria-label="모델 설정"><span data-promptbox-hide-compact="" data-menu-effort="">Medium</span></div></>;
- const view=renderSlot({component:()=> <FluidModelControls controls={controls} onError={()=>{}}/>},{},{composer:{selection:{providerId:'provider',model:'model',reasoningLevel:'medium'}}});
+ const view=renderSlot({component:()=> <FluidModelControls device="desktop" controls={controls} onError={()=>{}}/>},{},{composer:{selection:{providerId:'provider',model:'model',reasoningLevel:'medium'}}});
  try{expect(getComputedStyle(view.container.querySelector('[data-native-effort]')!).display).toBe('none');expect(getComputedStyle(view.container.querySelector('[data-model-loading-placeholder="trigger-reasoning"]')!).display).toBe('none');
  for(const mark of ['[data-model-base]','[data-model-tag]','[data-tier-icon]','[data-shortcut]','[data-menu-effort]','[data-model-loading-placeholder="trigger-model"]'])expect(getComputedStyle(view.container.querySelector(mark)!).display).not.toBe('none');
  expect(getComputedStyle(view.container.querySelector('[data-caret]')!).display).toBe('none');
@@ -127,7 +127,7 @@ it('animates the confirmed label and cancels its previous motion on repeated cha
 it('retains native reasoning when a separate effort control is unavailable',()=>{
  const stop=injectFluidComposer(document);
  const controls=<button type="button" aria-label="Provider, model and reasoning"><span><span>Model</span><span data-promptbox-hide-compact="" data-native-effort="">Medium</span></span></button>;
- const view=renderSlot({component:()=> <FluidModelControls controls={controls} onError={()=>{}}/>},{},{composer:{selection:{}}});
+ const view=renderSlot({component:()=> <FluidModelControls device="desktop" controls={controls} onError={()=>{}}/>},{},{composer:{selection:{}}});
  try{expect(getComputedStyle(view.container.querySelector('[data-native-effort]')!).display).not.toBe('none');expect(view.container.querySelector('[data-bb-chat-ui-fluid-effort]')).toBeNull();}finally{view.unmount();stop();}
 });
 // 모션 줄이기를 켜면 진행 중인 전환을 끝내고 다음 값도 즉시 표시한다.
@@ -162,7 +162,7 @@ it('shows both names on an expanded phone row and restores the one-line phone ic
  const view = renderSlot({component: () =>
   <form data-bb-chat-ui-fluid-composer="" data-bb-composer-device="phone">
    <div data-bb-chat-ui-fluid-row="" data-multiline="false"><div data-bb-chat-ui-fluid-options="">
-    <FluidModelControls controls={controls} onError={()=>{}}/>
+    <FluidModelControls device="desktop" controls={controls} onError={()=>{}}/>
    </div></div>
   </form>
  }, {}, {composer:{selection:{providerId:'provider',model:'model',reasoningLevel:'medium'}}});

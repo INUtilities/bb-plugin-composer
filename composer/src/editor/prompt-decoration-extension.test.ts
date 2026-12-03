@@ -160,6 +160,44 @@ describe("PromptDecorationExtension", () => {
     editor.destroy();
   });
 
+  it("finds sparse and overlapping ranges across quote prefixes and line breaks", () => {
+    const editor = createEditor({
+      type: "doc",
+      content: [
+        { type: "blockquote", content: [
+          { type: "paragraph", content: [
+            { type: "text", text: "one" },
+            { type: "hardBreak" },
+            { type: "text", text: "two" },
+          ] },
+        ] },
+        { type: "paragraph", content: [{ type: "text", text: "end" }] },
+      ],
+    }, {
+      getDecorationSources: () => [{
+        id: "host:ranges",
+        generation: 1,
+        effects: [{
+          id: "ranges",
+          className: HIGHLIGHT_CLASS,
+          match: () => [
+            { from: 12, to: 99 },
+            { from: 5, to: 8 },
+            { from: 3, to: 9 },
+            { from: 0, to: 2 },
+          ],
+        }],
+      }],
+    });
+    try {
+      expect(promptEditorValueFromDoc(editor.state.doc).text).toBe("> one\n> two\n\nend");
+      const matches = getPromptDecorationSet(editor.state)?.find().map(({ from, to }) => [from, to]);
+      expect(matches).toEqual([[3, 5], [6, 7], [12, 15]]);
+    } finally {
+      editor.destroy();
+    }
+  });
+
   it("adds and removes content and whole-draft classes across edits", () => {
     let includeWholeDraftEffect = true;
     const editor = createEditor(paragraphContent("tag"), {

@@ -1,7 +1,7 @@
 import type { BbPluginApi, PluginMentionProviderRegistration } from "@get-bb/plugin-sdk";
 import { expect, it, vi } from "vitest";
 import registerComposerServer from "../server";
-import { saveComposerQuoteOutput } from "../lib/explicit-quotes";
+import { saveComposerQuoteOutput } from "../lib/explicit-quote-schemas";
 
 type QuoteHandlers = {
   saveComposerQuote(input: { text: string }): Promise<unknown>;

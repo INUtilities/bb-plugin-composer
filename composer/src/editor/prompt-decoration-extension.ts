@@ -94,6 +94,21 @@ function decorationForIntersection(
     : null;
 }
 
+// 본문 순서의 위치표에서 범위와 겹칠 수 있는 첫 위치를 찾는다.
+function firstIntersectingSegment(
+  segments: readonly PromptEditorOffsetSegment[],
+  from: number,
+): number {
+  let lower = 0;
+  let upper = segments.length;
+  while (lower < upper) {
+    const middle = Math.floor((lower + upper) / 2);
+    if (segments[middle]!.textTo <= from) lower = middle + 1;
+    else upper = middle;
+  }
+  return lower;
+}
+
 function defaultRuleErrorLogger(
   sourceId: string,
   ruleId: string,
@@ -137,30 +152,24 @@ function buildDecorations(
         continue;
       }
 
+      const spec = {
+        className: rule.className,
+        ...(source.pluginId
+          ? { "data-bb-plugin-decoration": source.pluginId }
+          : {}),
+        ruleId: rule.id,
+        sourceId: source.id,
+        sourceOrder: `${sourceIndex}:${ruleIndex}`,
+      };
+      const { text, offsetMapping } = serialization;
       for (const range of ranges) {
-        if (range.from >= serialization.text.length) {
-          continue;
-        }
-        const boundedRange = {
-          from: range.from,
-          to: Math.min(range.to, serialization.text.length),
-        };
-        for (const segment of serialization.offsetMapping) {
-          const decoration = decorationForIntersection(
-            doc,
-            segment,
-            boundedRange,
-            rule.className,
-            {
-              className: rule.className,
-              ...(source.pluginId
-                ? { "data-bb-plugin-decoration": source.pluginId }
-                : {}),
-              ruleId: rule.id,
-              sourceId: source.id,
-              sourceOrder: `${sourceIndex}:${ruleIndex}`,
-            },
-          );
+        if (range.from >= text.length) continue;
+        const boundedRange = { from: range.from, to: Math.min(range.to, text.length) };
+        const start = firstIntersectingSegment(offsetMapping, range.from);
+        for (let index = start; index < offsetMapping.length; index++) {
+          const segment = offsetMapping[index]!;
+          if (segment.textFrom >= boundedRange.to) break;
+          const decoration = decorationForIntersection(doc, segment, boundedRange, rule.className, spec);
           if (decoration !== null) decorations.push(decoration);
         }
       }
