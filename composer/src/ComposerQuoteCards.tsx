@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useSdk } from "@get-bb/plugin-sdk/app";
+import { experimental_PromptMentionIcon as PromptMentionIcon, useSdk } from "@get-bb/plugin-sdk/app";
 import * as Popover from "@radix-ui/react-popover";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { Editor } from "@tiptap/react";
@@ -103,7 +103,7 @@ export function ComposerQuoteCards({ editor, locked, device }: { editor: Editor 
               })}
             >
               <span data-promptbox-quote-card-icon="" aria-hidden="true">
-                <span data-icon-root=""><Icon name={card.mention.icon ?? "Quote"} className="size-3.5" /></span>
+                <PromptMentionIcon mention={card.mention} className="size-3.5" />
               </span>
               <span data-promptbox-quote-card-label="">
                 <span>{card.label}</span>

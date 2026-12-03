@@ -10,7 +10,13 @@ import { PromptQuoteCardsExtension } from "./editor/prompt-quote-cards";
 vi.mock("@get-bb/plugin-sdk/app", async importOriginal => {
   const app = await importOriginal<typeof import("@get-bb/plugin-sdk/app")>();
   const sdk = { plugins: { callRpc: vi.fn().mockResolvedValue({ text: "quoted source" }) } };
-  return { ...app, useSdk: () => sdk };
+  return {
+    ...app,
+    useSdk: () => sdk,
+    experimental_PromptMentionIcon: ({ mention }: { mention: { pluginId: string } }) => (
+      <span data-plugin-icon={mention.pluginId} />
+    ),
+  };
 });
 
 afterEach(cleanup);
@@ -32,6 +38,7 @@ it("opens the desktop quote outside the composer and closes it with Escape", asy
   const view = render(<ComposerQuoteCards editor={editor} locked={false} device="desktop" />);
   try {
     const trigger = screen.getByRole("button", { name: `Open quote: ${label}` });
+    expect(trigger.querySelector("[data-promptbox-quote-card-icon] [data-plugin-icon='codes']")).toBeTruthy();
     fireEvent.click(trigger);
     const preview = screen.getByRole("dialog", { name: `Quote preview: ${label}` });
     expect(view.container.contains(preview)).toBe(false);

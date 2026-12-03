@@ -3558,6 +3558,7 @@ export function PromptBoxInternal({
         decoration={fluidVoiceWave || voiceWavePresent ? <FluidVoiceWaveform appearance="glow" indicator="bars"
           stream={fluidVoiceWave ? fluidVoiceStream : null} exiting={!fluidVoiceWave} onExited={removeVoiceWave}/> : null}
         draftText={value} draftEditVersion={draftEditVersion.current} editorReady={editor !== null}
+        initialMultiline={(initialEditorContent.content.content?.length ?? 0) > 1}
         trailingQuoteStart={trailingQuoteStart}
         toggle={<FluidComposerToggle open={fluidOptionsOpen}
           disabled={composerInputLocked || isSubmitting || showVoiceActionGroup || fluidVoiceActive || picker.open}
