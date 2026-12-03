@@ -1,9 +1,6 @@
 import type { ExperimentalComposerMentionTarget } from "@get-bb/plugin-sdk/app";
-import { z } from "zod";
 
 export const EXPLICIT_QUOTE_PROVIDER = "composer-quote-v1";
-export const readComposerQuoteOutput = z.object({ text: z.string().nullable() });
-export const saveComposerQuoteOutput = z.object({ id: z.uuid() });
 
 export type QuoteMention = Extract<ExperimentalComposerMentionTarget, { kind: "plugin" }>;
 

@@ -12,7 +12,7 @@ import {
   compareMentions,
   mentionInRange,
   mentionTarget,
-  mentionTargetSchema,
+  createMentionTargetSchema,
   shiftMention,
   type MentionTarget,
 } from "./composer-mentions";
@@ -46,10 +46,7 @@ export interface PromptEditorMentionAttrs {
   serializedText: string;
 }
 
-const promptEditorMentionAttrsSchema = z.object({
-  mention: mentionTargetSchema,
-  serializedText: z.string().check(z.minLength(1)),
-});
+let promptEditorMentionAttrsSchema: z.ZodMiniType<PromptEditorMentionAttrs> | undefined;
 
 const parsedMentionAttrs = new WeakMap<
   ProseMirrorNode["attrs"],
@@ -61,6 +58,11 @@ export function parsePromptEditorMentionAttrs(
 ): PromptEditorMentionAttrs | null {
   const cached = parsedMentionAttrs.get(attrs);
   if (cached !== undefined) return cached;
+  // 빈 입력이나 일반 초안에는 멘션 검사 규칙을 만들 필요가 없다.
+  promptEditorMentionAttrsSchema ??= z.object({
+    mention: createMentionTargetSchema(),
+    serializedText: z.string().check(z.minLength(1)),
+  });
   const result = promptEditorMentionAttrsSchema.safeParse(attrs);
   const parsed = result.success ? result.data : null;
   parsedMentionAttrs.set(attrs, parsed);

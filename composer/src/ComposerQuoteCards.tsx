@@ -4,7 +4,6 @@ import * as Popover from "@radix-ui/react-popover";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { Editor } from "@tiptap/react";
 import type { Device } from "../../lib/device";
-import { readComposerQuoteOutput } from "../../lib/explicit-quotes";
 import { Icon } from "../components/ui/icon";
 import { ResponsiveDrawerShell } from "../components/ui/responsive-overlay";
 import { usePortalScopeProps } from "../lib/portal-scope";
@@ -22,16 +21,21 @@ function ComposerQuoteDetail({ card }: { card: PromptQuoteCard }) {
   // 카드를 닫거나 다른 카드를 열면 이전 조회를 정리한다.
   useEffect(() => {
     const controller = new AbortController();
-    void sdk.plugins.callRpc({
-      pluginId,
-      method: card.method,
-      input: { id },
-      outputSchema: readComposerQuoteOutput,
-      signal: controller.signal,
-    }).then(({ text }) => {
+    const read = async () => {
+      const { readComposerQuoteOutput } = await import("../../lib/explicit-quote-schemas");
       if (controller.signal.aborted) return;
-      setDetail(text === null ? { phase: "unavailable" } : { phase: "ready", text });
-    }).catch(() => {
+      const { text } = await sdk.plugins.callRpc({
+        pluginId,
+        method: card.method,
+        input: { id },
+        outputSchema: readComposerQuoteOutput,
+        signal: controller.signal,
+      });
+      if (!controller.signal.aborted) {
+        setDetail(text === null ? { phase: "unavailable" } : { phase: "ready", text });
+      }
+    };
+    void read().catch(() => {
       if (!controller.signal.aborted) setDetail({ phase: "unavailable" });
     });
     return () => controller.abort();

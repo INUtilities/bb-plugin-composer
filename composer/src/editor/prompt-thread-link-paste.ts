@@ -27,22 +27,20 @@ interface PendingPaste {
 
 interface PasteMetadata {
   skip?: boolean;
-  cancel?: boolean;
   converted?: boolean;
   literalLinkIndexes?: number[];
 }
 
 export const promptThreadLinkPasteKey = new PluginKey("promptThreadLinkPaste");
+const cancelPendingByEditor = new WeakMap<Editor, () => void>();
 
 function pasteMetadata(transaction: Transaction): PasteMetadata {
   return transaction.getMeta(promptThreadLinkPasteKey) ?? {};
 }
 
 export function cancelPromptThreadLinkPaste(editor: Editor): void {
-  if (editor.isDestroyed) return;
-  editor.view.dispatch(
-    editor.state.tr.setMeta(promptThreadLinkPasteKey, { cancel: true }),
-  );
+  // 취소는 문서 변경이 아니라 진행 중인 링크 조회의 정리다.
+  cancelPendingByEditor.get(editor)?.();
 }
 
 function isConvertibleText(
@@ -159,6 +157,10 @@ export function createPromptThreadLinkPasteExtension(
     paste.controller.abort();
   };
 
+  const cancelAll = () => {
+    for (const paste of pending) cancel(paste);
+  };
+
   const resolve = async (editor: Editor, paste: PendingPaste) => {
     const { signal } = paste.controller;
     const resolved = new Map<string, ExperimentalComposerThreadLink>();
@@ -243,13 +245,16 @@ export function createPromptThreadLinkPasteExtension(
   return Extension.create({
     name: "promptThreadLinkPaste",
     priority: 50,
+    onBeforeCreate({ editor }) {
+      cancelPendingByEditor.set(editor, cancelAll);
+    },
     onTransaction({ editor, transaction, appendedTransactions }) {
       const added: PendingPaste[] = [];
       for (const current of [transaction, ...appendedTransactions]) {
         const metadata = pasteMetadata(current);
         for (const paste of pending) {
           paste.occurrences =
-            metadata.cancel || isHistoryTransaction(current)
+            isHistoryTransaction(current)
               ? []
               : paste.occurrences.flatMap((occurrence) => {
                   const mapped = mapOccurrence(occurrence, current);
@@ -278,7 +283,8 @@ export function createPromptThreadLinkPasteExtension(
       }
     },
     onDestroy() {
-      for (const paste of pending) cancel(paste);
+      cancelPendingByEditor.delete(this.editor);
+      cancelAll();
     },
     addProseMirrorPlugins() {
       return [

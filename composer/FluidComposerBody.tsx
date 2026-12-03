@@ -75,6 +75,7 @@ export function FluidComposerBody({ editor, options, actions, attachments, voice
   }, [panelOpen, panelPresent, discardPanel]);
   const multilineRef = useRef(initialMultiline), layoutFrame = useRef<number | null>(null);
   const checkingRestoredLayout = useRef(initialMultiline);
+  const stableDraftEdit = useRef(false);
   const composing = useRef(false);
   // iPhone 한글은 composition 없이 삭제→삽입으로도 조합한다. 중간 초안은 접힘에 쓰지 않는다.
   const nativeDeletePending = useRef(false);
@@ -92,9 +93,9 @@ export function FluidComposerBody({ editor, options, actions, attachments, voice
     return { x: box.x - frame.x, y: box.y - frame.y };
   };
   const previousVoiceMode = useRef(voiceMode);
-  const layoutProbe = useRef((_beforeInput?: { x: number; y: number }, _appendedQuote?: boolean) => {});
+  const layoutProbe = useRef((_beforeInput?: { x: number; y: number }, _appendedQuote?: boolean, _draftEdited?: boolean) => {});
   // 입력 전 위치를 사용해 원격의 첫 프레임 보정과 현재 높이 곡선을 함께 유지한다.
-  layoutProbe.current = (beforeInput, appendedQuote) => {
+  layoutProbe.current = (beforeInput, appendedQuote, draftEdited) => {
     traceComposerInput(viewport.current, 'layoutProbe.enter', {composing:composing.current});
     if (voiceMode) return;
     if (viewport.current?.closest('[data-bb-chat-ui-slot-open]')) return;
@@ -105,8 +106,11 @@ export function FluidComposerBody({ editor, options, actions, attachments, voice
       // 복원한 본문 문단을 DOM에서 확인하면 첫 너비를 브라우저에 다시 묻지 않는다.
       if (multilineRef.current && input.childElementCount > 1) return;
     }
-    // 인용만 추가한 첫 commit에서는 이전 문단의 폭을 다시 읽지 않는다.
-    if (appendedQuote && hasStableMultilineBody(input)) return;
+    // 이미 넓게 표시된 입력에 실제 본문 두 줄이 남아 있으면 폭은 그대로다.
+    if ((appendedQuote || (draftEdited && multilineRef.current)) && hasStableMultilineBody(input)) {
+      if (draftEdited && !nativeDeletePending.current) stableDraftEdit.current = true;
+      return;
+    }
     if (!draftText && previousVoiceMode.current === voiceMode) actionPosition.current = readActionPosition(actionColumn.current);
     const next = voiceMode || needsFullWidthComposer(row.current, input, optionColumn.current, actionColumn.current);
     traceComposerInput(viewport.current, 'layoutProbe.result', {composing:composing.current, needsFullWidth:next});
@@ -223,10 +227,13 @@ export function FluidComposerBody({ editor, options, actions, attachments, voice
     const appendedQuote = editorReady && multilineRef.current && previousText !== undefined &&
       trailingQuoteStart === previousText.length + 2 && draftText !== undefined &&
       draftText.startsWith(previousText) && draftText.slice(previousText.length, trailingQuoteStart) === '\n\n';
-    layoutProbe.current(beforeInput ?? undefined, appendedQuote);
-  }, [draftText, editorReady, panelOpen, trailingQuoteStart, voiceMode]);
-  // 호스트 초안의 편집기 DOM 반영은 commit 뒤일 수 있으므로 기존 예약 프레임으로 한 번 더 맞춘다.
-  useEffect(scheduleLayout, [draftText, editorReady, voiceMode, scheduleLayout]);
+    stableDraftEdit.current = false;
+    layoutProbe.current(beforeInput ?? undefined, appendedQuote, previousDraft.current.editVersion !== draftEditVersion);
+  }, [draftText, draftEditVersion, editorReady, panelOpen, trailingQuoteStart, voiceMode]);
+  // 호스트가 초안을 바꾸거나 줄이 접힐 수 있으면 DOM 반영 뒤에 다시 확인한다.
+  useEffect(() => {
+    if (!stableDraftEdit.current) scheduleLayout();
+  }, [draftText, draftEditVersion, editorReady, voiceMode, scheduleLayout]);
   useLayoutEffect(() => {
     const column = actionColumn.current, previous = actionPosition.current;
     const changed = previousVoiceMode.current !== voiceMode;

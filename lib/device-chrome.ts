@@ -1,5 +1,5 @@
 import { createElement, useLayoutEffect, useRef } from "react";
-import { useDeviceChrome } from "./use-device.ts";
+import type { DeviceChrome } from "./device.ts";
 import { mountDeviceRoot } from "./device-root.ts";
 
 export const PHONE_NARROW = 'html[data-bb-chat-ui-root-device="phone"][data-bb-chat-ui-root-viewport="narrow"]';
@@ -8,8 +8,7 @@ export const ROOMY_VIEWPORT = 'html:is([data-bb-chat-ui-root-viewport="medium"],
 export const SMALL_HIT_TARGET = 'html[data-bb-chat-ui-root-hit-target="small"]';
 export const LARGE_HIT_TARGET = 'html[data-bb-chat-ui-root-hit-target="large"]';
 
-export function DeviceChromeBridge() {
-  const chrome = useDeviceChrome();
+export function DeviceChromeBridge({ chrome }: { chrome: DeviceChrome }) {
   const { device, orientation, viewport, hitTarget } = chrome;
   const lease = useRef<ReturnType<typeof mountDeviceRoot> | null>(null);
   useLayoutEffect(() => {

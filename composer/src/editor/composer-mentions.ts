@@ -8,43 +8,45 @@ import type {
 
 export type MentionTarget = ExperimentalComposerMentionTarget;
 
-const label = z.string();
+export function createMentionTargetSchema() {
+  const label = z.string();
 
-export const mentionTargetSchema = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal("thread"),
-    threadId: z.string(),
-    projectId: z.optional(z.string()),
-    label,
-  }),
-  z.object({ kind: z.literal("project"), projectId: z.string(), label }),
-  z.object({ kind: z.literal("section"), sectionId: z.string(), label }),
-  z.object({
-    kind: z.literal("path"),
-    path: z.string(),
-    source: z.enum(["workspace", "thread-storage"]),
-    entryKind: z.enum(["file", "directory"]),
-    label,
-  }),
-  z.object({
-    kind: z.literal("command"),
-    trigger: z.enum(["/", "$"]),
-    name: z.string(),
-    source: z.enum(["skill", "command"]),
-    origin: z.enum(["builtin", "project", "user"]),
-    argumentHint: z.nullable(z.string()),
-    label,
-  }),
-  z.object({ kind: z.literal("attachment"), path: z.string(), label }),
-  z.object({
-    kind: z.literal("plugin"),
-    pluginId: z.string(),
-    provider: z.string(),
-    id: z.string(),
-    icon: z.optional(z.nullable(z.string())),
-    label,
-  }),
-]) satisfies z.ZodMiniType<MentionTarget>;
+  return z.discriminatedUnion("kind", [
+    z.object({
+      kind: z.literal("thread"),
+      threadId: z.string(),
+      projectId: z.optional(z.string()),
+      label,
+    }),
+    z.object({ kind: z.literal("project"), projectId: z.string(), label }),
+    z.object({ kind: z.literal("section"), sectionId: z.string(), label }),
+    z.object({
+      kind: z.literal("path"),
+      path: z.string(),
+      source: z.enum(["workspace", "thread-storage"]),
+      entryKind: z.enum(["file", "directory"]),
+      label,
+    }),
+    z.object({
+      kind: z.literal("command"),
+      trigger: z.enum(["/", "$"]),
+      name: z.string(),
+      source: z.enum(["skill", "command"]),
+      origin: z.enum(["builtin", "project", "user"]),
+      argumentHint: z.nullable(z.string()),
+      label,
+    }),
+    z.object({ kind: z.literal("attachment"), path: z.string(), label }),
+    z.object({
+      kind: z.literal("plugin"),
+      pluginId: z.string(),
+      provider: z.string(),
+      id: z.string(),
+      icon: z.optional(z.nullable(z.string())),
+      label,
+    }),
+  ]) satisfies z.ZodMiniType<MentionTarget>;
+}
 
 export function mentionTarget(mention: ComposerMention): MentionTarget {
   const { from: _from, to: _to, ...target } = mention;

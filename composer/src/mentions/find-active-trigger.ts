@@ -62,7 +62,7 @@ export function findActiveTrigger(
   triggers: readonly TypeaheadTrigger[],
 ): ActiveTrigger | null {
   const selection = editor.state.selection;
-  if (!selection.empty) return null;
+  if (!selection.empty || triggers.length === 0) return null;
 
   const scanStart = Math.max(0, selection.from - TRIGGER_SCAN_WINDOW);
   const windowed = scanStart > 0;
