@@ -1,15 +1,19 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
-import {cleanup, fireEvent, screen, waitFor, within} from '@testing-library/react';
+import {act, cleanup, fireEvent, screen, waitFor, within} from '@testing-library/react';
 import {renderSlot} from '@get-bb/plugin-sdk/testing/app';
+import {useComposer} from '@get-bb/plugin-sdk/app';
 import type {ComposerMention, ExperimentalComposerRendererApi, PluginBrowserBbSdk} from '@get-bb/plugin-sdk/app';
+import type {Editor} from '@tiptap/core';
+import {useLayoutEffect} from 'react';
 import {Composer} from '../app';
+import * as serialization from '../composer/src/editor/prompt-editor-serialization';
 
 beforeEach(() => vi.stubGlobal('matchMedia', (media: string) => ({media, matches: false, onchange: null, addEventListener(){}, removeEventListener(){}, addListener(){}, removeListener(){}, dispatchEvent(){return true;}})));
 afterEach(() => {cleanup(); vi.unstubAllGlobals();});
 
 // BB를 대신하는 합성 초안과 전송 콜백으로 독립 슬롯을 연다.
-function mount(text = '보관할 초안', mentions: ComposerMention[] = [], callRpc?: PluginBrowserBbSdk['plugins']['callRpc']) {
+function mount(text = '보관할 초안', mentions: ComposerMention[] = [], callRpc?: PluginBrowserBbSdk['plugins']['callRpc'], component = Composer) {
  const run = vi.fn();
  const scope = {kind: 'thread', threadId: 'thr_standalone_fixture'} as const;
  const renderer: ExperimentalComposerRendererApi = {
@@ -21,8 +25,58 @@ function mount(text = '보관할 초안', mentions: ComposerMention[] = [], call
   threadLinks:{parse:()=>null,cached:()=>null,resolve:async()=>{}}, clipboard:{readMessage:()=>null,readMessageImage:async()=>new File([],'unused')},
   dispatchAppCommandKey:()=>false, showError:vi.fn(), attachmentSrc:()=>'',
  };
- return {run, mounted:renderSlot({component:Composer},{},{composer:{scope,text,mentions},composerRenderer:renderer,sdk:callRpc?{plugins:{callRpc}}:undefined})};
+ return {run, mounted:renderSlot({component},{},{composer:{scope,text,mentions},composerRenderer:renderer,sdk:callRpc?{plugins:{callRpc}}:undefined})};
 }
+
+it('serializes and publishes a blockquote paste once with trimmed draft text', async () => {
+ const original = '\n\n@design.ts\n\n';
+ const mention: ComposerMention = {
+  kind:'path', source:'workspace', entryKind:'file', path:'design.ts', label:'design.ts', from:2, to:12,
+ };
+ const publish = vi.fn<ReturnType<typeof useComposer>['replace']>();
+ function ObservedComposer() {
+  const composer = useComposer();
+  useLayoutEffect(() => {
+   const replace = composer.replace;
+   const spy = vi.spyOn(composer, 'replace').mockImplementation(next => {
+    publish(next);
+    replace(next);
+   });
+   return () => {spy.mockRestore();};
+  }, [composer]);
+  return <Composer />;
+ }
+
+ const {mounted} = mount(original, [mention], undefined, ObservedComposer);
+ const serialize = vi.spyOn(serialization, 'promptEditorValueFromDoc');
+ try {
+  const element = mounted.container.querySelector<HTMLElement & {editor: Editor}>('.ProseMirror');
+  if (!element) throw new Error('Composer editor did not mount');
+  const {editor} = element;
+  const html = '<blockquote><p>Quote line<br>second line</p></blockquote><p><br></p>';
+  const pasteAllowed = fireEvent.paste(element, {
+   clipboardData: {getData: (type: string) => type === 'text/html' ? html : ''},
+  });
+
+  const text = '> Quote line\n> second line\n\n\n@design.ts';
+  const from = text.indexOf('@design.ts');
+  const mentions = [{...mention, from, to: text.length}];
+  expect(pasteAllowed).toBe(false);
+  expect(mounted.inspection.composer.draft).toMatchObject({text, mentions});
+  expect({serializations: serialize.mock.calls.length, publications: publish.mock.calls}).toEqual({
+   serializations: 1,
+   publications: [[{text, mentions}]],
+  });
+  expect(serialize.mock.results[0]?.value).toEqual({text:`${text}\n\n`, mentions});
+  await waitFor(() => expect(document.activeElement).toBe(element));
+
+  act(() => {expect(editor.commands.undo()).toBe(true);});
+  expect(mounted.inspection.composer.draft).toMatchObject({text:original, mentions:[mention]});
+ } finally {
+  serialize.mockRestore();
+  mounted.unmount();
+ }
+});
 
 it('installs Fluid only while the standalone composer is mounted and restores prior root state', async () => {
  const attr='data-bb-chat-ui-fluid-mode';
